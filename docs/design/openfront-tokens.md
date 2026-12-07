@@ -86,4 +86,5 @@ background/card/popover `0.141 0.005 285.823`; primary `0.985 0 0`; secondary/mu
 | motion | `--stay-ease: cubic-bezier(.2,.7,.2,1)`; press `scale(.98)` |
 | scheme | light only (`color-scheme: light`) |
 
-Note: this is Openfront's own guest-site look (kept for parity), not taken from the launcher screenshot. The accent hue is a setting (Admin → Company, "Guest site accent"); the reference default is 155 (green).
+### Our guest site: neutral variant (owner request, DECISIONS D-026)
+Same structure, type scale, radii, pill buttons, spacing and Fraunces headings as above, but **no hue**: every `oklch(L C h)` token keeps its lightness and drops chroma to 0 (paper `97.3% 0 0`, paper-2 `94.8% 0 0`, paper-3 `91.5% 0 0`, surface `99.5% 0 0`, ink `23% 0 0`, ink-2 `37% 0 0`, muted `49% 0 0`, faint `65% 0 0`, line `89% 0 0`, line-strong `81% 0 0`, accent `23% 0 0` (near-black), accent-hover `33% 0 0`, accent-ink `23% 0 0`, accent-soft `95% 0 0`, accent-tint `89% 0 0`, on-accent `98.5% 0 0`, focus `35% 0 0`, shadows `oklch(25% 0 0 / a)`). Status colors (danger, ok, warn, lamp for ratings) keep their hues, because they carry meaning. No accent setting in Admin.

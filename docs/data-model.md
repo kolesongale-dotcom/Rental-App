@@ -12,7 +12,7 @@ PostgreSQL + Prisma. Conventions:
 ## 1. Tenancy, identity, access
 ```
 Company        id, name, legalName, address*, phone, email, timeZone (default 'America/New_York'), logoFileId,
-               guestSiteName, guestSiteHue (Openfront --stay-brand-hue), invoicePrefix, leasePrefix
+               guestSiteName, invoicePrefix, leasePrefix
 User           id, email (unique, citext), name, phone, passwordHash (argon2id), status (invited|active|disabled),
                lastLoginAt, failedLoginCount, lockedUntil
 Session        id (hashed token), userId, kind (staff), expiresAt, ip, userAgent

@@ -22,7 +22,7 @@ Route groups (separate layouts and, for portals, separate sessions):
 | `/admin` | Admin home: links to sections below | Launcher card 3 |
 | `/admin/users`, `/admin/users/[id]` | Users table (OpenKOS `users/index` + `UserDetailSheet`, `UserFormSheet`), detail with tabs (overview, property access, activity); invite, resend invite, reset password, disable | Admin |
 | `/admin/roles`, `/admin/roles/new`, `/admin/roles/[id]`, `/admin/roles/[id]/edit` | OpenKOS roles pages: list with status badges (system/custom), create/edit permission matrix grouped by module, clone | Admin |
-| `/admin/company` | Company name, address, phone, time zone, logo, guest-site identity and accent hue (from Openfront Store Settings) | Admin |
+| `/admin/company` | Company name, address, phone, time zone, logo, guest-site name and contact details (from Openfront Store Settings; no accent setting, D-026) | Admin |
 | `/admin/notifications` | Mail driver status (log / SMTP), rent reminder schedule and template, late-fee defaults | Admin |
 | `/admin/catalog` | Expense categories, amenities, property types (OpenKOS settings sheets) | Admin |
 | `/admin/exports` | Pick dataset (invoices, payments, expenses, reservations), date range, property; download Excel-friendly CSV; export history (`ExportJob`) | Admin, and "Export" buttons on list pages |

@@ -58,3 +58,5 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-024 · Exports for Excel, not QuickBooks.** The owner doesn't use QuickBooks yet and plans an Excel model. Exports are clean, consistent **CSV (opens in Excel)** for invoices, payments, expenses and reservations, with the same columns everywhere: `Date, Type, Property, Unit, Tenant/Guest, Category, Amount, Tax, Memo, Reference`. Dates `MM/DD/YYYY`, amounts as plain numbers (no `$`) so formulas work. The Admin "account mapping" becomes a simple **category** list (one label per charge type, payment method and expense category) so every row lands in a predictable bucket. QuickBooks-specific layouts can be added later if needed. Optional `.xlsx` download: Phase 4, if wanted.
 
 **D-025 · Also dropped:** payouts and owner statements (no third-party owners).
+
+**D-026 · Guest site is neutral.** The guest site keeps Openfront's storefront structure and type (Fraunces headings, pill buttons, paper/ink layering) but in grays: all brand-hue chroma removed, accent near-black. Status colors keep their hues. The "accent theme" setting is not built. Values in `docs/design/openfront-tokens.md`.
