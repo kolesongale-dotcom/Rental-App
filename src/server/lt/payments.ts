@@ -163,7 +163,7 @@ export async function recordPayment(
         notes: d.notes,
         source,
         status,
-        recordedById: ctx.userId,
+        recordedById: ctx.userId || null,
         confirmedById: status === "confirmed" ? ctx.userId : null,
         confirmedAt: status === "confirmed" ? new Date() : null,
         allocations: { create: allocations },
@@ -175,7 +175,7 @@ export async function recordPayment(
   });
   await audit({
     action: "payments.record",
-    actorId: ctx.userId,
+    actorId: ctx.userId || null,
     companyId: ctx.companyId,
     targetType: "payment",
     targetId: result.id,
@@ -377,6 +377,7 @@ export async function getPayment(ctx: StaffContext, id: string) {
         },
       },
       property: { select: { id: true, name: true, address1: true, address2: true, city: true, state: true, zip: true } },
+      documents: { where: { deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true, title: true, fileId: true } },
     },
   });
   if (!p) throw new NotFoundError();
@@ -392,6 +393,7 @@ export async function getPayment(ctx: StaffContext, id: string) {
   return {
     ...toPaymentRow({ ...p, allocations: p.allocations.map((a) => ({ amountCents: a.amountCents, invoice: { id: a.invoice.id, number: a.invoice.number } })) }),
     notes: p.notes,
+    proof: p.documents,
     rejectReason: p.rejectReason,
     voidReason: p.voidReason,
     createdAt: p.createdAt.toISOString(),

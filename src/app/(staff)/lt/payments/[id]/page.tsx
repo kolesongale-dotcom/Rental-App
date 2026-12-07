@@ -162,6 +162,20 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
                 )}
               </dl>
             </div>
+            {p.proof.length > 0 && (
+              <div className="rounded-xl border bg-card p-4 text-sm shadow-xs print:hidden">
+                <p className="mb-2 font-medium">Proof from tenant</p>
+                <ul className="space-y-1">
+                  {p.proof.map((d) => (
+                    <li key={d.id}>
+                      <a href={`/api/files/${d.fileId}`} target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">
+                        {d.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {p.notes && (
               <div className="rounded-xl border bg-card p-4 text-sm shadow-xs">
                 <p className="mb-1 font-medium">Notes</p>

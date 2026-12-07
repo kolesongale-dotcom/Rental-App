@@ -52,6 +52,7 @@ model Company {
   expenseCategories ExpenseCategory[]
   expenses          Expense[]
   recurringExpenses RecurringExpense[]
+  tenantAccounts    TenantAccount[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -350,6 +351,7 @@ model Tenant {
   documents     Document[]
 
   @@index([companyId, lastName])
+  portalAccount         TenantAccount?
 }
 
 enum LeaseStatus {
@@ -670,6 +672,8 @@ model Payment {
 
   allocations PaymentAllocation[]
 
+  documents     Document[]
+
   @@unique([companyId, number])
   @@index([companyId, status, receivedOn])
   @@index([leaseId])
@@ -822,6 +826,8 @@ model Document {
   ticket           MaintenanceTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
   expenseId        String?
   expense          Expense?           @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  paymentId        String?
+  payment          Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   fileId           String
   file             StoredFile         @relation(fields: [fileId], references: [id], onDelete: Restrict)
   type             DocumentType       @default(other)
@@ -837,6 +843,7 @@ model Document {
   @@index([leaseId])
   @@index([ticketId])
   @@index([expenseId])
+  @@index([paymentId])
 }
 
 // ───────────────────────── Expenses (Phase 2) ─────────────────────────
@@ -934,4 +941,71 @@ model RecurringExpense {
 
   @@index([companyId, nextDueOn])
   @@index([propertyId])
+}
+
+// ───────────────────────── Tenant portal (Phase 2) ─────────────────────────
+
+enum TenantAccountStatus {
+  invited
+  active
+  disabled
+}
+
+/**
+ * A tenant's portal sign-in (DECISIONS D-002): its own table, cookie
+ * (rp_tenant, path /portal) and screens; never a staff User.
+ */
+model TenantAccount {
+  id                String              @id @default(cuid())
+  companyId         String
+  company           Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tenantId          String              @unique
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email             String              @unique
+  passwordHash      String?
+  status            TenantAccountStatus @default(invited)
+  failedLoginCount  Int                 @default(0)
+  lockedUntil       DateTime?
+  invitedAt         DateTime            @default(now())
+  invitedById       String?
+  activatedAt       DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  sessions          TenantSession[]
+  tokens            TenantToken[]
+}
+
+model TenantSession {
+  id         String        @id @default(cuid())
+  tokenHash  String        @unique
+  accountId  String
+  account    TenantAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  lastSeenAt DateTime      @default(now())
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime      @default(now())
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+enum TenantTokenKind {
+  invite
+  reset
+}
+
+/** One-time links for the portal: set a password from an invite, or reset it. */
+model TenantToken {
+  id        String          @id @default(cuid())
+  accountId String
+  account   TenantAccount   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  kind      TenantTokenKind
+  tokenHash String          @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime        @default(now())
+
+  @@index([accountId])
 }

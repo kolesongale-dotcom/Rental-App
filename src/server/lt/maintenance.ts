@@ -130,7 +130,7 @@ export async function createTicket(ctx: StaffContext, input: z.input<typeof tick
   });
   await audit({
     action: "maintenance.create",
-    actorId: ctx.userId,
+    actorId: ctx.userId || null,
     companyId: ctx.companyId,
     targetType: "maintenance_ticket",
     targetId: result.id,

@@ -209,3 +209,16 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Breakdowns by property, by Schedule E line (D-055) and by month.
 - **Download CSV** produces an Excel-friendly file (UTF-8 with BOM, MM/DD/YYYY, plain amounts, as in data-model §6) at `/api/reports/income-expenses`, signed-in and scoped like the page.
 - The full export module (ExportJob, per-dataset files) is still to come.
+
+## Phase 2: tenant portal (2026-12-08)
+
+**D-060 · The tenant portal is a separate sign-in that reuses the staff services.**
+- Tenants have their own tables (`TenantAccount`, `TenantSession`, `TenantToken`) and their own cookie, `rp_tenant`, sent only under `/portal`. A staff session never opens the portal and a tenant session never opens staff pages or `/api/files`; tests check both ways.
+- Staff invite a tenant from the tenant page (Send Portal Invite, Resend, Turn Off Access; needs `tenants.invite`). The invite goes to the email on the tenant record and works once, for 7 days. Turning access off signs the tenant out everywhere.
+- Sign-in has its own limits: 30 tries per address and 10 per email in 15 minutes, and an account locks for 15 minutes after 10 wrong passwords. Forgot-password links work once, for 60 minutes, and the answer is the same whether or not the email has an account.
+- **What tenants can do:** see their balance, invoices, payments and lease; tell the landlord about a payment made outside the app (Zelle, check and so on) with optional proof; request a repair with up to 5 photos; download documents staff shared with them and files they sent.
+- **Acting context:** a reported payment or repair request is created by the same `recordPayment` and `createTicket` code staff use, called with a narrow context for that one property and just the needed permission, and no staff user. So the money rules (allocation, append-only rows, database guards) are the same, and the audit log shows no staff actor. Reported payments stay **pending** until staff confirm them (D-043), and a tenant may have at most 5 pending. Urgent requests get priority "urgent"; others "medium".
+- Tenants never see staff-only fields: ticket cost, assignee and internal notes, unshared documents, other households' data. Every portal query starts from the signed-in tenant's own leases.
+- The home page shows what is due now (or the next payment when nothing is due yet), any reported payment still waiting for review, open repair requests and the number of documents.
+- **Not built (proposals for the owner):** online card/ACH payments inside the portal (today: the company's pay link, if set, plus "I Made a Payment"); notifying staff by email when a tenant reports a payment or opens a request (they show up in the Payments review filter and the open tickets list, and on the dashboard's Needs Attention).
+- Browser tests run one at a time (`workers: 1`) because they share and change one seeded dev database, and each run starts with fresh sign-in counters.

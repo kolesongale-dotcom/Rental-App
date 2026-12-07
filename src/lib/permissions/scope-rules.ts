@@ -115,6 +115,10 @@ export const GLOBAL_MODELS = [
   "AuditLog",
   "OutboundEmail",
   "Counter",
+  // Tenant portal sign-in: only the portal auth code touches these (src/server/portal/auth.ts).
+  "TenantAccount",
+  "TenantSession",
+  "TenantToken",
 ] as const;
 
 export function isScopedModel(model: string): model is ScopedModel {

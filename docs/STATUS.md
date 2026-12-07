@@ -1,6 +1,11 @@
 # Status
 
-## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance, documents, expenses, dashboard and reports. Next: tenant portal (third stop).
+## Current phase: 2 (Long-Term). Third stop reached: the tenant portal is done. Waiting for the owner before going on (open questions: D-028, D-047, D-049, and the D-060 proposals).
+
+### Phase 2: tenant portal (2026-12-08)
+- Staff: Tenant portal panel on the tenant page (status, last sign-in; Send Portal Invite, Resend, Turn Off Access); tenant proof shown on the payment page next to Confirm and Reject.
+- Tenant (`/portal`, phone-first): sign in, forgot password, set password from the invite or reset link; Home (amount due, Pay Online if a pay link is set, I Made a Payment, waiting-for-review note, open repair requests); Billing (invoices, payments, rejected reasons) and invoice page; Lease; Repairs (list, Request a Repair with photos, request page); Documents (open and download). (`src/lib/auth/tenant-session.ts`, `src/server/portal/`, `src/app/portal/`, `src/components/portal/sheets.tsx`, `src/proxy.ts`, migration `20261208040000_tenant_portal`.)
+- Tests: `tests/integration/portal.test.ts` (invite, set password, sign in; links work once; staff and tenant sessions never stand in for each other; reset; a tenant sees only their own lease, invoices, payments, requests and shared documents, by service and by download URL; reported payment pending with proof, then confirmed by staff; repair request with a photo and no staff fields; turning access off signs out). `npm test`: 169 passed. `tests/e2e/portal.spec.ts`: staff invite, tenant sets a password, reports a payment with proof, requests a repair, opens Documents, signs out and back in on a phone with no sideways scrolling on any portal page; staff see the request. `npm run test:e2e`: 20 passed.
 
 ### Phase 2: dashboard and reports (2026-12-08)
 - `/lt` overview (stat cards, Needs Attention, Recent Activity; respects the property switcher) and `/lt/reports` Income and Expenses (period links, custom dates, property filter, by property, by Schedule E line, by month) with a CSV download. Reports nav item. (`src/server/lt/dashboard.ts`, `src/app/(staff)/lt/page.tsx`, `src/app/(staff)/lt/reports/page.tsx`, `src/app/api/reports/income-expenses/route.ts`.)

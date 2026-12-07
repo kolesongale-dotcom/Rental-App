@@ -300,3 +300,18 @@ export async function recurringStateAction(recurringId: string, input: unknown) 
     await setRecurringState(ctx, id.parse(recurringId), plain.parse(input) as never, ip);
   });
 }
+
+// ── Tenant portal access ──
+export async function inviteTenantPortalAction(tenantId: string) {
+  return run("Portal invite sent.", async ({ ctx, ip }) => {
+    const { inviteToPortal } = await import("@/server/portal/auth");
+    await inviteToPortal(ctx, id.parse(tenantId), ip);
+  });
+}
+
+export async function disableTenantPortalAction(tenantId: string) {
+  return run("Portal access turned off.", async ({ ctx, ip }) => {
+    const { disablePortal } = await import("@/server/portal/auth");
+    await disablePortal(ctx, id.parse(tenantId), ip);
+  });
+}

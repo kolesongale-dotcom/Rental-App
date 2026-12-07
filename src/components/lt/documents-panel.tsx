@@ -16,24 +16,13 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDateTime } from "@/components/shared/format";
 import type { DocumentRow, OwnerKind } from "@/server/lt/documents";
 import { deleteDocumentAction, updateDocumentAction, uploadDocumentAction } from "@/app/(staff)/lt/actions";
+import { DOCUMENT_TYPE_LABELS, fileSize } from "./document-format";
 import { Field, FormSheet, useSubmit } from "./form";
 
-export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
-  lease_agreement: "Lease agreement",
-  addendum: "Addendum",
-  id_document: "ID document",
-  insurance: "Insurance",
-  notice: "Notice",
-  inspection: "Inspection",
-  receipt: "Receipt",
-  photo: "Photo",
-  other: "Other",
-};
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.doc,.docx";
 const MAX = 10 * 1024 * 1024;
 
-export const fileSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 const fileHref = (d: DocumentRow, download = false) => `/api/files/${d.fileId}${download ? "?download=1" : ""}`;
 
 function TypeSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {

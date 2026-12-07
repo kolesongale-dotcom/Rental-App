@@ -55,6 +55,7 @@ const CONFIGS: Record<string, Record<string, Config>> = {
   },
   invoice: {
     pending: { label: "Pending", tone: "amber" },
+    due: { label: "Due", tone: "amber" },
     partial: { label: "Partial", tone: "blue" },
     overdue: { label: "Overdue", tone: "red" },
     paid: { label: "Paid", tone: "green" },

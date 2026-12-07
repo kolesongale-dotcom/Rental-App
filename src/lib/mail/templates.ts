@@ -103,3 +103,20 @@ export function rentReminderEmail(opts: {
     ),
   };
 }
+
+/** Tenant portal invite (sent from the tenant's page by staff). */
+export function tenantInviteEmail(opts: { to: string; name: string; companyName: string; url: string; days: number }): MailMessage {
+  const subject = `Your tenant portal with ${opts.companyName}`;
+  const lines = [
+    `Hi ${opts.name},`,
+    `${opts.companyName} set up an online portal for you. You can see your lease and rent invoices, tell us about a payment you made, request repairs and download your documents.`,
+    `Choose a password to get started. This link works for ${opts.days} days.`,
+  ];
+  return {
+    template: "tenant_portal_invite",
+    to: opts.to,
+    subject,
+    text: `${lines.join("\n\n")}\n\n${opts.url}\n`,
+    html: layout(subject, lines.map(p).join("") + button(opts.url, "Set up my account") + p("If you weren't expecting this, you can ignore this email.")),
+  };
+}

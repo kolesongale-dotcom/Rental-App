@@ -8,7 +8,9 @@ import { formatCents } from "@/lib/money";
 import { billingLabel } from "@/lib/leases/schedule";
 import { NoAccess } from "@/components/shell/no-access";
 import { termText } from "@/components/lt/lease-format";
+import { portalAccess } from "@/server/portal/auth";
 import { TenantFrame, loadTenantFrame } from "./frame";
+import { PortalAccessPanel } from "./portal-access";
 
 export const metadata: Metadata = { title: "Tenant" };
 
@@ -34,7 +36,7 @@ export default async function TenantOverviewPage({ params }: { params: Promise<{
   const ctx = await requireStaff();
   if (!can(ctx, "tenants.view")) return <NoAccess />;
   const { id } = await params;
-  const data = await loadTenantFrame(ctx, id);
+  const [data, access] = await Promise.all([loadTenantFrame(ctx, id), portalAccess(ctx, id)]);
   const t = data.tenant;
   const l = t.activeLease;
   return (
@@ -92,6 +94,7 @@ export default async function TenantOverviewPage({ params }: { params: Promise<{
               <p className="px-4 py-6 text-center text-sm text-muted-foreground">No active lease.</p>
             )}
           </Section>
+          <PortalAccessPanel tenantId={t.id} access={access} canInvite={can(ctx, "tenants.invite")} />
         </div>
       </div>
     </TenantFrame>
