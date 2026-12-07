@@ -1,0 +1,302 @@
+// Rentals data model. Phase 1: company, identity, access, portfolio, audit, mail log.
+// See docs/data-model.md for the full plan; later phases add their tables here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Company ─────────────────────────
+
+model Company {
+  id            String   @id @default(cuid())
+  name          String
+  legalName     String?
+  email         String?
+  phone         String?
+  address1      String?
+  address2      String?
+  city          String?
+  state         String?  @db.Char(2)
+  zip           String?
+  timeZone      String   @default("America/New_York")
+  guestSiteName String?
+  invoicePrefix String   @default("INV")
+  leasePrefix   String   @default("LSE")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  roles       Role[]
+  memberships Membership[]
+  properties  Property[]
+  invitations Invitation[]
+  auditLogs   AuditLog[]
+}
+
+// ───────────────────────── Identity ─────────────────────────
+
+enum UserStatus {
+  invited
+  active
+  disabled
+}
+
+model User {
+  id               String     @id @default(cuid())
+  email            String     @unique // stored lower-case
+  name             String
+  phone            String?
+  passwordHash     String?
+  status           UserStatus @default(invited)
+  lastLoginAt      DateTime?
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  sessions       Session[]
+  memberships    Membership[]
+  passwordResets PasswordReset[]
+  invitations    Invitation[]    @relation("InvitationUser")
+  sentInvites    Invitation[]    @relation("InvitationSender")
+  auditLogs      AuditLog[]
+}
+
+enum SessionKind {
+  staff
+  tenant
+  guest
+}
+
+/// Session id is never stored: only the SHA-256 of the cookie token.
+model Session {
+  id         String      @id @default(cuid())
+  tokenHash  String      @unique
+  kind       SessionKind @default(staff)
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  lastSeenAt DateTime    @default(now())
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime    @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation("InvitationUser", fields: [userId], references: [id], onDelete: Cascade)
+  email       String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  invitedById String?
+  invitedBy   User?     @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// Fixed-window counters for login and reset throttling (no Redis).
+model RateLimit {
+  key       String   @id
+  count     Int
+  windowEnd DateTime
+
+  @@index([windowEnd])
+}
+
+// ───────────────────────── Access ─────────────────────────
+
+model Role {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  key         String // owner | admin | manager | staff | custom slug
+  name        String
+  description String?
+  color       String?
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions RolePermission[]
+  memberships Membership[]
+
+  @@unique([companyId, key])
+}
+
+model RolePermission {
+  roleId     String
+  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission String
+
+  @@id([roleId, permission])
+}
+
+model Membership {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  propertyAccess PropertyAccess[]
+
+  @@unique([companyId, userId])
+  @@index([roleId])
+}
+
+/// Empty set = every property, but only when the role holds `properties.all`.
+model PropertyAccess {
+  membershipId String
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  propertyId   String
+  property     Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, propertyId])
+  @@index([propertyId])
+}
+
+// ───────────────────────── Portfolio ─────────────────────────
+
+enum PropertyType {
+  single_family
+  duplex
+  multifamily
+  condo
+  townhouse
+  other
+}
+
+enum PropertyStatus {
+  active
+  inactive
+  archived
+}
+
+model Property {
+  id        String         @id @default(cuid())
+  companyId String
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String
+  type      PropertyType   @default(single_family)
+  status    PropertyStatus @default(active)
+  address1  String
+  address2  String?
+  city      String
+  state     String         @db.Char(2)
+  zip       String
+  notes     String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  deletedAt DateTime?
+
+  units  Unit[]
+  access PropertyAccess[]
+
+  @@unique([companyId, slug])
+  @@index([companyId])
+}
+
+enum UnitKind {
+  long_term
+  short_term
+}
+
+enum UnitStatus {
+  available
+  occupied
+  maintenance
+  unavailable
+}
+
+model Unit {
+  id                 String     @id @default(cuid())
+  propertyId         String
+  property           Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name               String
+  slug               String
+  kind               UnitKind
+  status             UnitStatus @default(available)
+  capacity           Int?
+  bedrooms           Int?
+  bathroomsHalfUnits Int? // 3 = 1.5 baths
+  squareFeet         Int?
+  floorLabel         String?
+  isWholeProperty    Boolean    @default(false)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  deletedAt          DateTime?
+
+  @@unique([propertyId, slug])
+  @@index([propertyId])
+}
+
+// ───────────────────────── Audit and mail ─────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  companyId  String?
+  company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String // e.g. auth.login, users.invite, roles.update
+  targetType String?
+  targetId   String?
+  propertyId String?
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([targetType, targetId])
+}
+
+enum EmailStatus {
+  queued
+  sent
+  failed
+}
+
+model OutboundEmail {
+  id        String      @id @default(cuid())
+  to        String
+  subject   String
+  template  String
+  status    EmailStatus @default(queued)
+  driver    String
+  error     String?
+  sentAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([createdAt])
+}

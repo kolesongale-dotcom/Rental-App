@@ -1,0 +1,44 @@
+# Local stack: app + Postgres. `docker compose up --build` gives a working app with seed data
+# at http://localhost:3100. Railway uses the same Dockerfile with env vars only.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rentals
+      POSTGRES_PASSWORD: rentals
+      POSTGRES_DB: rentals
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rentals -d rentals"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3100:3000"
+    environment:
+      APP_URL: http://localhost:3100
+      DATABASE_URL: postgresql://rentals:rentals@db:5432/rentals
+      SESSION_SECRET: ${SESSION_SECRET:-dev-only-session-secret-change-me}
+      CRON_SECRET: ${CRON_SECRET:-dev-only-cron-secret-change-me}
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:-}
+      MAIL_DRIVER: log
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: /app/storage
+      RUN_SEED: "true"
+      SEED_PASSWORD: ${SEED_PASSWORD:-rentals-demo-2026}
+    volumes:
+      - app-storage:/app/storage
+
+volumes:
+  db-data:
+  app-storage:

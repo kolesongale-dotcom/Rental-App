@@ -1,9 +1,32 @@
-node_modules/
-.next/
+# deps
+/node_modules
+/.pnp
+.pnp.*
+
+# next
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+
+# env (keep the example)
 .env
 .env.*
 !.env.example
-storage/
-coverage/
-playwright-report/
-test-results/
+
+# local data
+/storage/
+/src/generated/
+
+# tests
+/coverage
+/playwright-report/
+/test-results/
+/blob-report/
+
+# misc
+.DS_Store
+*.pem
+npm-debug.log*
+.vercel
