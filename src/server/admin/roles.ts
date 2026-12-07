@@ -6,6 +6,8 @@ import { authorize } from "@/lib/permissions/authorize";
 import { ForbiddenError, NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { isPermission, SYSTEM_ROLES } from "@/lib/permissions/catalog";
 import { paginate, tableParams } from "../table";
+import { canAssignRole } from "@/lib/permissions/assign";
+export { canAssignRole };
 import type { Prisma } from "@/generated/prisma/client";
 
 const SYSTEM_KEYS = new Set<string>(SYSTEM_ROLES.map((r) => r.key));
@@ -113,11 +115,6 @@ export async function roleOptions(ctx: StaffContext) {
     }));
 }
 
-/** No privilege escalation: only an owner hands out Owner; nobody grants more than they hold. */
-export function canAssignRole(ctx: Pick<StaffContext, "role" | "permissions">, roleKey: string, permissions: string[]) {
-  if (roleKey === "owner") return ctx.role.key === "owner";
-  return permissions.every((p) => ctx.permissions.has(p));
-}
 
 const slug = z
   .string()

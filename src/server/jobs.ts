@@ -1,0 +1,37 @@
+import "server-only";
+import { db } from "@/lib/db";
+
+/**
+ * Scheduled jobs. Each takes a Postgres advisory lock so two runners (cron
+ * endpoint + in-container timer, or two replicas) never overlap, and each is
+ * idempotent. Later phases add rent invoices, reminders, etc.
+ */
+export const JOBS = {
+  cleanup: async () => {
+    const now = new Date();
+    const [sessions, resets, limits] = await Promise.all([
+      db.session.deleteMany({ where: { expiresAt: { lt: now } } }),
+      db.passwordReset.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 7 * 86_400_000) } } }),
+      db.rateLimit.deleteMany({ where: { windowEnd: { lt: now } } }),
+    ]);
+    return { sessions: sessions.count, resets: resets.count, rateLimits: limits.count };
+  },
+} as const;
+
+export type JobName = keyof typeof JOBS;
+
+function lockKey(name: string) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return h;
+}
+
+export async function runJob(name: JobName) {
+  const key = lockKey(`job:${name}`);
+  return db.$transaction(async (tx) => {
+    const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${key}::int) AS locked`;
+    if (!locked) return { skipped: true as const };
+    const result = await JOBS[name]();
+    return { skipped: false as const, result };
+  }, { timeout: 60_000 });
+}

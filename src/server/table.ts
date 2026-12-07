@@ -36,7 +36,8 @@ export type Paginated<T> = {
 export function paginate<T>(data: T[], total: number, page: number, perPage: number): Paginated<T> {
   const lastPage = Math.max(1, Math.ceil(total / perPage));
   const from = total === 0 ? 0 : (page - 1) * perPage + 1;
-  return { data, total, page, perPage, lastPage, from, to: Math.min(total, from + data.length - 1) };
+  const to = data.length === 0 ? from : Math.min(total, from + data.length - 1);
+  return { data, total, page, perPage, lastPage, from, to };
 }
 
 /** Read a Next.js searchParams record into plain strings. */
