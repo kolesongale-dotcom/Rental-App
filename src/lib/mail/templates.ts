@@ -47,3 +47,59 @@ export function resetEmail(opts: { to: string; name: string; url: string; minute
     html: layout(subject, lines.map(p).join("") + button(opts.url, "Reset password") + p("If you didn't ask for this, you can ignore this email.")),
   };
 }
+
+export type RentReminderKind = "upcoming" | "due_today" | "overdue";
+
+/** Rent reminder to a tenant (replaces OpenKOS's WhatsApp reminders; brief §25). */
+export function rentReminderEmail(opts: {
+  to: string;
+  firstName: string;
+  companyName: string;
+  companyPhone?: string | null;
+  companyEmail?: string | null;
+  kind: RentReminderKind;
+  invoiceNumber: string;
+  place: string;
+  period: string | null;
+  balance: string;
+  dueDate: string;
+  payUrl: string | null;
+}): MailMessage {
+  const subject = {
+    upcoming: `Rent reminder: ${opts.balance} due ${opts.dueDate}`,
+    due_today: `Rent is due today: ${opts.balance}`,
+    overdue: `Past due: ${opts.balance} was due ${opts.dueDate}`,
+  }[opts.kind];
+  const lead = {
+    upcoming: `This is a friendly reminder that ${opts.balance} is due on ${opts.dueDate}.`,
+    due_today: `${opts.balance} is due today, ${opts.dueDate}.`,
+    overdue: `Our records show ${opts.balance} is past due. It was due on ${opts.dueDate}.`,
+  }[opts.kind];
+  const details = [
+    `Invoice: ${opts.invoiceNumber}`,
+    `Home: ${opts.place}`,
+    ...(opts.period ? [`Period: ${opts.period}`] : []),
+    `Amount due: ${opts.balance}`,
+  ];
+  const contact = [opts.companyPhone, opts.companyEmail].filter(Boolean).join(" · ");
+  const how = opts.payUrl ? "You can pay online with the link below." : "Please contact us if you have questions about how to pay.";
+  const closing = "If you've already paid, thank you, and please ignore this message.";
+  const sign = contact ? `${opts.companyName} · ${contact}` : opts.companyName;
+  const text = [`Hi ${opts.firstName},`, lead, details.join("\n"), how, ...(opts.payUrl ? [opts.payUrl] : []), closing, sign].join("\n\n") + "\n";
+  const detailHtml = `<table role="presentation" style="margin:4px 0 16px;font-size:14px;color:#3f3f46">${details
+    .map((d) => {
+      const [k, ...v] = d.split(": ");
+      return `<tr><td style="padding:2px 16px 2px 0;color:#71717a">${esc(k)}</td><td style="padding:2px 0;font-weight:500">${esc(v.join(": "))}</td></tr>`;
+    })
+    .join("")}</table>`;
+  return {
+    template: `rent_reminder_${opts.kind}`,
+    to: opts.to,
+    subject,
+    text,
+    html: layout(
+      subject,
+      p(`Hi ${opts.firstName},`) + p(lead) + detailHtml + p(how) + (opts.payUrl ? button(opts.payUrl, "Pay now") : "") + p(closing) + p(sign),
+    ),
+  };
+}

@@ -7,18 +7,23 @@ import { orNotFound } from "@/lib/page-guard";
 import { formatISODate, formatRange } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { getInvoice } from "@/server/lt/invoices";
+import { paymentDeps, paymentTable } from "@/server/lt/payments";
+import { invoiceReminders } from "@/server/lt/reminders";
 import { ModuleHeader } from "@/components/shell/page-header";
 import { NoAccess } from "@/components/shell/no-access";
 import { EntityWorkspaceLayout } from "@/components/shared/entity-workspace-layout";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDateTime } from "@/components/shared/format";
+import { methodText } from "@/components/lt/lease-format";
 import { InvoiceActions } from "./invoice-actions";
 
 export const metadata: Metadata = { title: "Invoice" };
 
 const KIND: Record<string, string> = { rent: "Rent", late_fee: "Late fee", fee: "Fee", other: "Other" };
 
-// Adapted from OpenKOS (Apache-2.0): invoice-detail. Payments are added in the next slice.
+const REMINDER: Record<string, string> = { upcoming: "Before due date", due_today: "On due date", overdue: "Overdue", manual: "Sent by staff" };
+
+// Adapted from OpenKOS (Apache-2.0): invoice-detail (lines, adjustments, payments, reminders).
 export default async function InvoicePage({ params }: { params: Promise<{ id: string; invoiceId: string }> }) {
   const ctx = await requireStaff();
   if (!can(ctx, "invoices.view")) return <NoAccess />;
@@ -26,6 +31,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const inv = await orNotFound(getInvoice(ctx, invoiceId));
   if (inv.lease.id !== id) notFound();
   const leaseHref = `/lt/leases/${inv.lease.id}`;
+  const canPay = can(ctx, "payments.view");
+  const [deps, payments, reminders] = await Promise.all([
+    canPay && can(ctx, "payments.create") ? paymentDeps(ctx, inv.lease.id) : Promise.resolve(null),
+    canPay ? paymentTable(ctx, { per_page: "50" }, { invoiceId: inv.id }) : Promise.resolve(null),
+    invoiceReminders(ctx, inv.id),
+  ]);
   return (
     <>
       <ModuleHeader
@@ -42,7 +53,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         backHref={`${leaseHref}/invoices`}
         backLabel={`Back to ${inv.lease.reference}`}
         badges={<StatusBadge domain="invoice" value={inv.displayStatus} />}
-        actions={<InvoiceActions invoice={inv} can={{ adjust: can(ctx, "invoices.adjust"), void: can(ctx, "invoices.void") }} />}
+        actions={
+          <InvoiceActions
+            invoice={inv}
+            can={{ adjust: can(ctx, "invoices.adjust"), void: can(ctx, "invoices.void"), remind: can(ctx, "reminders.send") }}
+            payment={deps?.canRecord ? deps : null}
+            tenantName={inv.tenant?.name ?? null}
+          />
+        }
       >
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
@@ -148,10 +166,56 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <p className="text-muted-foreground">No payment link on this invoice. Add one on the lease (Edit Lease).</p>
               )}
             </div>
-            <div className="rounded-xl border bg-card p-4 text-sm shadow-xs print:hidden">
-              <p className="mb-1 font-medium">Payments</p>
-              <p className="text-muted-foreground">Recording payments comes in the next update.</p>
-            </div>
+            {payments && (
+              <div className="overflow-hidden rounded-xl border bg-card text-sm shadow-xs print:hidden">
+                <p className="border-b px-4 py-3 font-medium">Payments</p>
+                {payments.data.length === 0 ? (
+                  <p className="px-4 py-3 text-muted-foreground">No payments yet.</p>
+                ) : (
+                  <ul className="divide-y">
+                    {payments.data.map((p) => {
+                      const here = p.invoices.find((x) => x.id === inv.id)?.amountCents ?? 0;
+                      const out = p.status === "void" || p.status === "rejected";
+                      return (
+                        <li key={p.id}>
+                          <Link href={`/lt/payments/${p.id}`} className="flex items-start justify-between gap-3 px-4 py-2.5 hover:bg-muted/50">
+                            <span className="min-w-0">
+                              <span className="block">
+                                {formatISODate(p.receivedOn)} · {methodText(p)}
+                              </span>
+                              <span className="block font-mono text-xs text-muted-foreground">{p.number}</span>
+                            </span>
+                            <span className="text-right">
+                              <span className={`block tabular-nums ${out ? "text-muted-foreground line-through" : "font-medium"}`}>{formatCents(here)}</span>
+                              {p.status !== "confirmed" && <StatusBadge domain="payment" value={p.status} />}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+            {reminders.length > 0 && (
+              <div className="overflow-hidden rounded-xl border bg-card text-sm shadow-xs print:hidden">
+                <p className="border-b px-4 py-3 font-medium">Reminders</p>
+                <ul className="divide-y">
+                  {reminders.map((r) => (
+                    <li key={r.id} className="px-4 py-2.5">
+                      <span className="block">
+                        {REMINDER[r.type]}
+                        {!r.delivered && <span className="text-destructive"> · not delivered</span>}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {formatDateTime(r.createdAt)} · {r.toEmail}
+                        {r.sentBy && ` · ${r.sentBy}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </aside>
         </div>
       </EntityWorkspaceLayout>

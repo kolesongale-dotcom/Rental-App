@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Phase 2 slice 1 smoke: assign a tenant to a vacant unit (creates a lease and
- * its invoices), add a charge to an invoice, then record the move-out.
+ * Phase 2 smoke: assign a tenant to a vacant unit (creates a lease and its
+ * invoices), add a charge to an invoice, record a payment for it, open the
+ * receipt, void the payment, then record the move-out.
  * Needs the demo seed (Maple Street Duplex, Unit B vacant, tenant Riley Ortiz
  * without a lease). Repeatable: the move-out frees the unit and tenant again.
  */
@@ -16,7 +17,8 @@ async function logIn(page: Page, email: string) {
   await expect(page).toHaveURL("/");
 }
 
-test("assign tenant → lease with invoices → adjust invoice → move out", async ({ page }) => {
+test("assign tenant → invoices → adjust → payment → receipt → void → move out", async ({ page }) => {
+  test.setTimeout(90_000); // long end-to-end flow on the dev server
   await logIn(page, "owner@example.com");
 
   await page.goto("/lt/properties");
@@ -47,6 +49,32 @@ test("assign tenant → lease with invoices → adjust invoice → move out", as
   await page.getByLabel("Reason").fill("Key replacement");
   await page.getByRole("button", { name: "Add Adjustment" }).click();
   await expect(page.getByRole("cell", { name: /Key replacement/ })).toBeVisible();
+  const invoiceUrl = new URL(page.url()).pathname;
+
+  // Record a payment for the whole balance (pre-filled), by check.
+  await page.getByRole("button", { name: "Record Payment" }).click();
+  const pay = page.getByRole("dialog");
+  await expect(pay.getByRole("heading", { name: "Record Payment" })).toBeVisible();
+  await expect(pay.getByText("paid in full")).toBeVisible(); // live preview of how it's applied
+  await pay.getByLabel("Check number").fill("2045");
+  await pay.getByRole("button", { name: "Record Payment" }).click();
+  await expect(page.getByText("Payment recorded.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Invoice INV-/, level: 1 })).toBeVisible();
+  await expect(page.locator("main").getByText("Paid", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record Payment" })).toHaveCount(0);
+
+  // Receipt, then void (bounced check): the invoice opens again.
+  await page.getByRole("link", { name: /Check #2045/ }).click();
+  await expect(page.getByRole("heading", { name: /^Payment RCT-/, level: 1 })).toBeVisible();
+  await expect(page.getByText("Payment receipt")).toBeVisible();
+  await expect(page.getByText("Paid in full")).toBeVisible();
+  await page.getByRole("button", { name: "Void" }).click();
+  await page.getByRole("dialog").getByLabel("Reason").fill("Check returned unpaid");
+  await page.getByRole("dialog").getByRole("button", { name: "Void Payment" }).click();
+  await expect(page.getByText(/Payment voided/)).toBeVisible();
+  await expect(page.getByText("Check returned unpaid")).toBeVisible();
+  await page.goto(invoiceUrl);
+  await expect(page.getByRole("button", { name: "Record Payment" })).toBeVisible();
 
   await page.goto(leaseUrl);
   await expect(page.getByText("Riley Ortiz").first()).toBeVisible();
@@ -54,6 +82,15 @@ test("assign tenant → lease with invoices → adjust invoice → move out", as
   await page.getByRole("dialog").getByRole("button", { name: "Record Move-Out" }).click();
   await expect(page.getByText(/Move-out recorded/)).toBeVisible();
   await expect(page.getByText("Terminated").first()).toBeVisible();
+});
+
+test("payments list shows totals and opens a receipt @phone", async ({ page }) => {
+  await logIn(page, "owner@example.com");
+  await page.goto("/lt/payments");
+  await expect(page.getByText("Collected This Month", { exact: true })).toBeVisible();
+  await page.locator("tbody tr").first().click();
+  await expect(page.getByRole("heading", { name: /^Payment RCT-/, level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print Receipt" })).toBeVisible();
 });
 
 test("leases list shows stats and a detail sheet @phone", async ({ page }) => {

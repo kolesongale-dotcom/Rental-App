@@ -61,6 +61,18 @@ const CONFIGS: Record<string, Record<string, Config>> = {
     upcoming: { label: "Upcoming", variant: "outline" },
     void: { label: "Void", variant: "secondary" },
   },
+  payment: {
+    confirmed: { label: "Received", tone: "green" },
+    pending: { label: "Awaiting review", tone: "amber" },
+    rejected: { label: "Rejected", tone: "red" },
+    void: { label: "Void", variant: "secondary" },
+  },
+  reminder: {
+    upcoming: { label: "Before due", variant: "outline" },
+    due_today: { label: "Due today", tone: "blue" },
+    overdue: { label: "Overdue", tone: "red" },
+    manual: { label: "Sent by staff", variant: "secondary" },
+  },
   settlement: {
     draft: { label: "Draft", tone: "amber" },
     settled: { label: "Settled", tone: "green" },

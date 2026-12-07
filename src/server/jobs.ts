@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { expireLeases, generateAllInvoices } from "./lt/invoice-engine";
+import { sendDueReminders } from "./lt/reminders";
 
 /**
  * Scheduled jobs. Each takes a Postgres advisory lock so two runners (cron
@@ -23,6 +24,8 @@ export const JOBS = {
     const { created, leases } = await generateAllInvoices();
     return { expiredLeases: expired, invoicesCreated: created, activeLeases: leases };
   },
+  /** Rent reminder emails (only for companies that turned them on). Each reminder is sent once (ReminderLog key). */
+  reminders: async () => sendDueReminders(),
 } as const;
 
 export type JobName = keyof typeof JOBS;

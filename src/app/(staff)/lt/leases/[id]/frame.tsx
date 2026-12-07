@@ -6,6 +6,7 @@ import { orNotFound } from "@/lib/page-guard";
 import { getLease } from "@/server/lt/leases";
 import { leasableUnits } from "@/server/portfolio";
 import { companyToday } from "@/server/company";
+import { paymentDeps } from "@/server/lt/payments";
 import { ModuleHeader, type Crumb } from "@/components/shell/page-header";
 import { EntityWorkspaceLayout, WorkspaceTabs } from "@/components/shared/entity-workspace-layout";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -21,8 +22,13 @@ export async function loadLeaseFrame(ctx: StaffContext, id: string) {
     transfer: can(ctx, "leases.move_out") && can(ctx, "leases.create"),
     invoice: can(ctx, "invoices.adjust") && lease.status !== "renewed",
   };
-  const [today, units] = await Promise.all([companyToday(ctx.companyId), actionCan.transfer ? leasableUnits(ctx) : Promise.resolve([])]);
-  return { lease, today, units, actionCan };
+  const [today, units, deps] = await Promise.all([
+    companyToday(ctx.companyId),
+    actionCan.transfer ? leasableUnits(ctx) : Promise.resolve([]),
+    can(ctx, "payments.create") && can(ctx, "payments.view") ? paymentDeps(ctx, id) : Promise.resolve(null),
+  ]);
+  const payment = deps && deps.canRecord && deps.openInvoices.length > 0 ? deps : null;
+  return { lease, today, units, actionCan, payment, showPayments: can(ctx, "payments.view") };
 }
 
 export function LeaseFrame({
@@ -32,11 +38,11 @@ export function LeaseFrame({
   children,
 }: {
   data: Awaited<ReturnType<typeof loadLeaseFrame>>;
-  active: "overview" | "invoices";
+  active: "overview" | "invoices" | "payments";
   crumbs?: Crumb[];
   children: ReactNode;
 }) {
-  const { lease, today, units, actionCan } = data;
+  const { lease, today, units, actionCan, payment, showPayments } = data;
   const base = `/lt/leases/${lease.id}`;
   return (
     <>
@@ -52,13 +58,14 @@ export function LeaseFrame({
             {lease.rentStatus && <StatusBadge domain="rent" value={lease.rentStatus} />}
           </>
         }
-        actions={<LeaseActions lease={lease} settlement={lease.depositSettlement} can={actionCan} units={units} today={today} />}
+        actions={<LeaseActions lease={lease} settlement={lease.depositSettlement} can={actionCan} units={units} today={today} payment={payment} />}
       >
         <WorkspaceTabs
           active={active}
           tabs={[
             { key: "overview", label: "Overview", href: base },
             { key: "invoices", label: "Invoices", href: `${base}/invoices` },
+            ...(showPayments ? [{ key: "payments", label: "Payments", href: `${base}/payments` }] : []),
           ]}
         />
         {children}

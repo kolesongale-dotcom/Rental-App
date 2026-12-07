@@ -1,5 +1,6 @@
 import type { FilterMeta } from "@/components/data-table/filter-bar";
 import { formatISODate, ordinal } from "@/lib/dates";
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from "@/lib/payments/allocate";
 
 /** Display helpers shared by server pages and client tables. */
 export const dueDayText = (l: { dueDay: number; billingInterval: string }) =>
@@ -74,3 +75,24 @@ export const unitSize = (u: { bedrooms: number | null; bathroomsHalfUnits: numbe
   ]
     .filter(Boolean)
     .join(" · ") || "—";
+
+export const PAYMENT_RECORD_STATUS_FILTER: FilterMeta = {
+  key: "status",
+  label: "Statuses",
+  options: [
+    { value: "confirmed", label: "Received" },
+    { value: "pending", label: "Awaiting review" },
+    { value: "rejected", label: "Rejected" },
+    { value: "void", label: "Void" },
+  ],
+};
+
+export const PAYMENT_METHOD_FILTER: FilterMeta = {
+  key: "method",
+  label: "Methods",
+  options: PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] })),
+};
+
+/** "Check #1042", "Zelle", ... */
+export const methodText = (p: { method: string; checkNumber?: string | null }) =>
+  p.method === "check" && p.checkNumber ? `Check #${p.checkNumber}` : (PAYMENT_METHOD_LABELS[p.method as keyof typeof PAYMENT_METHOD_LABELS] ?? p.method);

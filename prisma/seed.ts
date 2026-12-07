@@ -19,6 +19,7 @@ async function main() {
   if (existing) {
     console.info("seed: company exists, skipping base data");
     await seedLongTerm(existing.id);
+    await seedPayments(existing.id);
     return;
   }
   const password = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
@@ -153,6 +154,7 @@ async function main() {
   await user("dana@example.com", "Dana Kim", "staff", [shore.id], "invited");
 
   await seedLongTerm(company.id);
+  await seedPayments(company.id);
 
   console.info(
     `seed: created company, 4 properties (3 long-term + 3 short-term units) and 5 users.\n` +
@@ -162,12 +164,12 @@ async function main() {
 }
 
 /** Number like INV-2026-0001 from the per-company counter (same scheme as the app). */
-async function nextNumber(companyId: string, kind: "lease" | "invoice", year: number) {
-  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { leasePrefix: true, invoicePrefix: true } });
+async function nextNumber(companyId: string, kind: "lease" | "invoice" | "receipt", year: number) {
+  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { leasePrefix: true, invoicePrefix: true, receiptPrefix: true } });
   const [{ value }] = await db.$queryRaw<{ value: number }[]>`
     INSERT INTO "Counter" ("companyId", "key", "value") VALUES (${companyId}, ${kind + ":" + year}, 1)
     ON CONFLICT ("companyId", "key") DO UPDATE SET "value" = "Counter"."value" + 1 RETURNING "value"`;
-  return `${kind === "lease" ? c.leasePrefix : c.invoicePrefix}-${year}-${String(value).padStart(4, "0")}`;
+  return `${{ lease: c.leasePrefix, invoice: c.invoicePrefix, receipt: c.receiptPrefix }[kind]}-${year}-${String(value).padStart(4, "0")}`;
 }
 
 /**
@@ -259,6 +261,56 @@ async function seedLongTerm(companyId: string) {
   );
   await db.unit.update({ where: { id: unitB.id }, data: { status: "available" } });
   console.info("seed: added long-term demo data (4 tenants, 2 leases, rent invoices).");
+}
+
+/**
+ * Demo payments: the oldest open invoice of the first active lease paid in full
+ * by check, and half of the next lease's oldest invoice by Zelle. Runs once
+ * (skipped when the company has any payment). Same rules as the app: one
+ * allocation per invoice, paidCents and status updated in the same transaction.
+ */
+async function seedPayments(companyId: string) {
+  if (await db.payment.findFirst({ where: { companyId } })) return;
+  const today = todayIn("America/New_York");
+  const leases = await db.lease.findMany({
+    where: { companyId, status: "active" },
+    orderBy: { reference: "asc" },
+    take: 2,
+    include: { tenants: { where: { isPrimary: true } } },
+  });
+  let n = 0;
+  for (const [i, l] of leases.entries()) {
+    const inv = await db.invoice.findFirst({ where: { leaseId: l.id, status: "pending" }, orderBy: { dueDate: "asc" } });
+    if (!inv) continue;
+    const amountCents = i === 0 ? inv.totalCents : Math.round(inv.totalCents / 2);
+    const due = inv.dueDate.toISOString().slice(0, 10);
+    const receivedOn = due < today ? due : today;
+    const number = await nextNumber(companyId, "receipt", Number(today.slice(0, 4)));
+    await db.$transaction([
+      db.payment.create({
+        data: {
+          companyId,
+          propertyId: l.propertyId,
+          leaseId: l.id,
+          tenantId: l.tenants[0]?.tenantId ?? null,
+          number,
+          receivedOn: toDb(receivedOn),
+          amountCents,
+          method: i === 0 ? "check" : "zelle",
+          checkNumber: i === 0 ? "1001" : null,
+          status: "confirmed",
+          confirmedAt: new Date(),
+          allocations: { create: [{ invoiceId: inv.id, amountCents }] },
+        },
+      }),
+      db.invoice.update({
+        where: { id: inv.id },
+        data: { paidCents: amountCents, status: amountCents >= inv.totalCents ? "paid" : "partial" },
+      }),
+    ]);
+    n++;
+  }
+  if (n) console.info(`seed: added ${n} demo payment${n === 1 ? "" : "s"}.`);
 }
 
 main()

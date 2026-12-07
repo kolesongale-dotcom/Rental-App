@@ -6,6 +6,7 @@ const secret = process.env.CRON_SECRET;
 const JOBS = [
   { name: "cleanup", everyMinutes: 60 },
   { name: "invoices", everyMinutes: 60 }, // idempotent; hourly so a restart never misses a day
+  { name: "reminders", everyMinutes: 60 }, // each reminder is logged once, so hourly runs never repeat one
 ];
 
 async function run(name) {

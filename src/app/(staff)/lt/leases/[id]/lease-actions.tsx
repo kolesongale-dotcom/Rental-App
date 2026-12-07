@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightLeft, EllipsisVertical, FilePlus, LogOut, Pencil, PiggyBank, RefreshCw } from "lucide-react";
+import { ArrowRightLeft, Banknote, EllipsisVertical, FilePlus, LogOut, Pencil, PiggyBank, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DepositSettlementSheet, LeaseEditSheet, MoveOutSheet, RenewLeaseSheet, type LeaseSummary, type SettlementValue } from "@/components/lt/lease-action-sheets";
 import { ManualInvoiceSheet } from "@/components/lt/invoice-sheets";
+import { RecordPaymentSheet } from "@/components/lt/payment-sheets";
 import type { LeasableUnit } from "@/server/portfolio";
+import type { PaymentDeps } from "@/server/lt/payments";
 
-type Sheet = "edit" | "renew" | "move_out" | "transfer" | "deposit" | "invoice";
+type Sheet = "edit" | "renew" | "move_out" | "transfer" | "deposit" | "invoice" | "payment";
 export type LeaseActionCan = { update: boolean; renew: boolean; moveOut: boolean; transfer: boolean; invoice: boolean };
 
 // Adapted from OpenKOS (Apache-2.0): lease workspace header actions.
@@ -18,12 +20,15 @@ export function LeaseActions({
   can,
   units,
   today,
+  payment,
 }: {
   lease: LeaseSummary;
   settlement: SettlementValue;
   can: LeaseActionCan;
   units: LeasableUnit[];
   today: string;
+  /** Present when the user can record payments and the lease has something open. */
+  payment: PaymentDeps | null;
 }) {
   const [open, setOpen] = useState<Sheet | null>(null);
   const live = lease.status === "active" || lease.status === "expired";
@@ -39,6 +44,11 @@ export function LeaseActions({
 
   return (
     <>
+      {payment && (
+        <Button onClick={() => setOpen("payment")}>
+          <Banknote className="size-4" /> Record Payment
+        </Button>
+      )}
       {live && can.moveOut && (
         <Button variant="outline" onClick={() => setOpen("move_out")}>
           <LogOut className="size-4" /> Move Out
@@ -72,6 +82,7 @@ export function LeaseActions({
       {open === "renew" && <RenewLeaseSheet lease={lease} open onOpenChange={close} />}
       {(open === "move_out" || open === "transfer") && <MoveOutSheet lease={lease} open mode={open} units={units} today={today} onOpenChange={close} />}
       {open === "deposit" && <DepositSettlementSheet lease={lease} settlement={settlement} open today={today} onOpenChange={close} />}
+      {open === "payment" && payment && <RecordPaymentSheet deps={payment} open onOpenChange={close} />}
       {open === "invoice" && <ManualInvoiceSheet leaseId={lease.id} today={today} open onOpenChange={close} />}
     </>
   );

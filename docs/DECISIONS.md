@@ -107,3 +107,37 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-040 · Tenants and units, U.S. version.** Tenants have first/last name, phone (stored as (555) 555-5555), email, date of birth, emergency contact; no ID-card fields. Unit occupancy follows leases: "Occupied" can't be picked by hand and a leased unit can only be switched to Maintenance. A whole-property unit can't be leased while another unit in the property is, and the reverse. Units under Maintenance or Unavailable can't be leased. Units, tenants and properties are archived (restorable), never deleted, and can't be archived while on an active lease. Asking rent per unit has a dated history and pre-fills new leases; a lease keeps its own rent.
 
 **D-041 · Collection queue.** `/lt/invoices` opens on what still needs collecting (Overdue, Pending, Partial). OpenKOS's tabs (Due today, Pending review, ...) map to the status filter; "Pending review" arrives with payments.
+
+## Phase 2, slice 2: payments and reminders (2026-12-07)
+
+**D-042 · A payment belongs to a lease and is split across its invoices.** OpenKOS records a payment against one invoice. Ours can cover several: it pays the chosen invoice first (when recorded from an invoice), then the oldest open invoices. The sheet shows the split live before saving. A payment can't be more than the lease owes (open invoices, including the upcoming ones already billed), so there is no running tenant credit balance; extra money waits until it can be applied.
+
+**D-043 · Money rules enforced by the database (as D-035).**
+- Payments and allocations are never deleted, and a payment's amount, date, method and lease never change.
+- Status only moves Awaiting review → Received or Rejected, and Received → Void.
+- At commit, a payment must be fully allocated, every invoice's paid amount must equal its received payments, and nothing can be overpaid.
+- An allocation must point at an invoice of the same lease.
+- Two payments saved at the same moment can't both fill the same balance (invoice row locks; tested).
+
+**D-044 · U.S. payment methods; staff entries count at once.**
+- Methods: check (with check number), cash, bank transfer (ACH), Zelle, Venmo, money order, card, other. OpenKOS's e-wallet and gateway options are dropped (no online processing, D-020).
+- A payment staff record is Received immediately.
+- A payment a tenant reports (portal, slice 3) waits as Awaiting review until staff Confirm or Reject it. Confirming is refused if the invoice was meanwhile paid another way.
+- Proof uploads arrive with the portal and file downloads (slice 3).
+
+**D-045 · Mistakes and bounced checks are voided, never edited.** Void (with a reason) reverses a received payment and reopens its invoices; record the right payment again. An invoice with received payments can't be voided (void the payments first) or credited below what's paid.
+
+**D-046 · Receipts.** Each payment gets a number (`RCT-2026-0001`, prefix in company settings). The payment page prints as a receipt: company, tenant, unit address, date, method, invoices paid and what's still owed on each.
+
+**D-047 · Rent reminders by email (replaces OpenKOS's WhatsApp).**
+- Sent to the lease's primary tenant: 3 days before the due date, on the due date, and 1, 3 and 7 days after if still unpaid (OpenKOS defaults; all editable).
+- Sent from 8 a.m. company time. Each reminder goes out once (a logged unique key), however often the job runs.
+- Staff can also press Send Reminder on an invoice, at most once a day per invoice.
+- The invoice page lists every reminder sent and whether it was delivered.
+- **Off until the owner turns it on** (Payments → Reminders), so no tenant gets email from the demo or by surprise.
+- Proposals: co-tenants aren't emailed (only the primary tenant, as in OpenKOS); say if they should be.
+- The settings live on the Payments page until the Company settings page exists (Phase 4).
+
+**D-048 · Payments page.** OpenKOS shows payments only on invoices. `/lt/payments` is a company-wide ledger (filters: status, method, property; search by receipt, tenant, check number or invoice) with "Collected this month" and "Awaiting review" totals. Each lease also has a Payments tab.
+
+**D-049 · Automatic late fees are not in this slice.** Late fees can be added by hand today (Adjust → Charge, or a one-off invoice with a Late fee line). An automatic rule (grace days, flat or percent, once) needs the owner's numbers, and NJ limits late fees for some senior tenants, so it waits for the owner's answer (see STATUS).

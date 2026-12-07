@@ -21,6 +21,8 @@ import {
 import { archiveTenant, createTenant, restoreTenant, updateTenant } from "@/server/lt/tenants";
 import { createLease, moveOutLease, renewLease, settleDeposit, updateLease } from "@/server/lt/leases";
 import { adjustInvoice, createManualInvoice, voidInvoice } from "@/server/lt/invoices";
+import { recordPayment, verifyPayment, voidPayment } from "@/server/lt/payments";
+import { sendInvoiceReminder, updateReminderSettings } from "@/server/lt/reminders";
 
 /**
  * Long-term module server actions. Each one checks the session, validates
@@ -167,4 +169,34 @@ export async function voidInvoiceAction(invoiceId: string, input: unknown) {
 
 export async function createManualInvoiceAction(input: unknown) {
   return run("Invoice created.", async ({ ctx, ip }) => (await createManualInvoice(ctx, plain.parse(input) as never, ip)).id);
+}
+
+// ── Payments ──
+export async function recordPaymentAction(leaseId: string, input: unknown) {
+  return run("Payment recorded.", async ({ ctx, ip }) => (await recordPayment(ctx, id.parse(leaseId), plain.parse(input) as never, ip)).id);
+}
+
+export async function verifyPaymentAction(paymentId: string, input: unknown) {
+  const decision = plain.parse(input).decision;
+  return run(decision === "reject" ? "Payment rejected." : "Payment confirmed.", async ({ ctx, ip }) => {
+    await verifyPayment(ctx, id.parse(paymentId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function voidPaymentAction(paymentId: string, input: unknown) {
+  return run("Payment voided. Its invoices are open again.", async ({ ctx, ip }) => {
+    await voidPayment(ctx, id.parse(paymentId), plain.parse(input) as never, ip);
+  });
+}
+
+// ── Reminders ──
+export async function sendReminderAction(invoiceId: string): Promise<FormState> {
+  const r = await run("Reminder sent.", async ({ ctx, ip }) => (await sendInvoiceReminder(ctx, id.parse(invoiceId), ip)).to);
+  return r.ok && r.values?.id ? { ...r, message: `Reminder sent to ${r.values.id}.`, values: undefined } : r;
+}
+
+export async function saveReminderSettingsAction(input: unknown) {
+  return run("Reminder settings saved.", async ({ ctx, ip }) => {
+    await updateReminderSettings(ctx, plain.parse(input) as never, ip);
+  });
 }

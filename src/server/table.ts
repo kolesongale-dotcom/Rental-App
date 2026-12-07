@@ -3,7 +3,9 @@ import { z } from "zod";
 /** Shared list params (OpenKOS useTable: sort "col" / "-col", search, per_page 10|15|25|50, page). */
 export const PER_PAGE_OPTIONS = [10, 15, 25, 50] as const;
 
-export function tableParams<S extends string>(sortable: readonly S[], defaultSort: S) {
+/** `defaultSort` may start with "-" for descending (e.g. "-received"). */
+export function tableParams<S extends string>(sortable: readonly S[], defaultSort: S | `-${S}`) {
+  const fallback = { col: defaultSort.replace(/^-/, "") as S, desc: defaultSort.startsWith("-"), raw: defaultSort as string };
   return z.object({
     search: z.string().trim().max(100).catch(""),
     sort: z
@@ -12,7 +14,7 @@ export function tableParams<S extends string>(sortable: readonly S[], defaultSor
       .transform((v) => {
         const desc = v.startsWith("-");
         const col = (desc ? v.slice(1) : v) as S;
-        return sortable.includes(col) ? { col, desc, raw: v } : { col: defaultSort, desc: false, raw: defaultSort as string };
+        return sortable.includes(col) ? { col, desc, raw: v } : fallback;
       }),
     per_page: z.coerce
       .number()

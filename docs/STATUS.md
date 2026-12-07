@@ -1,6 +1,30 @@
 # Status
 
-## Current phase: 2 (Long-Term), slice 1 of 3 (leases + invoices) complete. Waiting for the go-ahead for slice 2 (payments).
+## Current phase: 2 (Long-Term), slice 2 of 3 (payments) complete. Waiting for the go-ahead for slice 3 (tenant portal).
+
+### Phase 2, slice 2: what was built (2026-12-07)
+| Area | Where |
+|---|---|
+| Schema: payments (lease, payer, method, check number, status, source), allocations to invoices, reminder log, receipt prefix and reminder settings on the company; database guards (D-043) | `prisma/schema.prisma`, `prisma/migrations/20261207200000_payments` |
+| Allocation (chosen invoice first, then oldest) and reminder timing (pure, unit tested) | `src/lib/payments/allocate.ts` |
+| Services: record, confirm/reject (tenant reports), void, lists with totals, receipt; reminders (daily job, Send Reminder, history, settings) | `src/server/lt/payments.ts`, `src/server/lt/reminders.ts`, reminder email in `src/lib/mail/templates.ts` |
+| Job `reminders` (hourly; sends from 8 a.m.; each reminder once) | `src/server/jobs.ts`, `docker/scheduler.mjs`, `POST /api/cron/reminders` |
+| Screens: Payments list (totals, filters, reminder settings), payment page / printable receipt (confirm, reject, void), lease Payments tab and Record Payment button, invoice page Payments + Reminders panels with Record Payment and Send Reminder | `src/app/(staff)/lt/payments/`, `src/app/(staff)/lt/leases/[id]/`, `src/components/lt/payment-sheets.tsx`, `payments-table.tsx` |
+| Seed: one or two demo payments (runs once, also on an existing demo database) | `prisma/seed.ts` |
+
+### Verification, slice 2 (2026-12-07)
+- `npm run typecheck`, `npx eslint .`, `next build`: clean.
+- `npm test`: **121 passed** (12 files). New: `tests/unit/allocate.test.ts` (allocation order, totals always match, no overpay; reminder days across month ends) and `tests/integration/payments.test.ts` (paid / partial / oldest-first; refuses overpayment, future dates, payers not on the lease; two simultaneous payments can't overpay; void reopens invoices; tenant reports count only once confirmed; database refuses edits and deletes of payments and allocations, backward status moves, paid amounts that drift, allocations to another lease; manager limited to Property A can't see or change Property B payments or send its reminders; reminders off by default, sent once, from 8 a.m., Send Reminder once a day, needs an email; only settings managers change reminder settings).
+- Pages render for the owner (payments list with filters, receipt, lease Payments tab, invoice page with Record Payment / Send Reminder); the Maple-only manager gets 404 on Cedar Lane's lease payments.
+- `npm run test:e2e`: 11 passed, run twice in a row: the lease flow now also records a check payment from the invoice (live split preview), checks the invoice shows Paid, opens the receipt, voids the payment and checks the invoice is open again; a phone test opens a receipt from the payments list.
+
+### Known gaps after slice 2
+- Tenant-reported payments with proof uploads: built in the service, screens arrive with the tenant portal (slice 3).
+- Automatic late fees (D-049): waiting for the owner's rule. Manual late fees work today.
+- Reminders go to the primary tenant only (D-047 proposal).
+- QuickBooks-ready CSV export of payments: Phase 4 (Exports).
+
+---
 
 ### Phase 2, slice 1: what was built (2026-12-07)
 | Area | Where |
@@ -12,15 +36,14 @@
 | Screens: Properties list + workspace (Overview, Units, Leases); Unit workspace (Overview, Rates, Lease History); Leases list (stat cards, detail sheet) + workspace (Overview, Invoices); Invoice page (adjust, void, copy pay link, print); Invoices collection queue; Tenants list (detail sheet) + workspace (Overview, Leases) | `src/app/(staff)/lt/`, `src/components/lt/` |
 | Seed: asking rents, 4 tenants, 2 leases (co-tenants; prorated month-to-month) and their invoices | `prisma/seed.ts` (also added once to an existing demo database) |
 
-### Verification (2026-12-07)
+### Verification, slice 1 (2026-12-07)
 - `npm run typecheck`, `npx eslint .`, `next build`: clean.
 - `npm test`: **97 passed**. New: `tests/unit/schedule.test.ts` (proration, due-day clamps, arrears, weekly/quarterly/yearly) and `tests/integration/long-term.test.ts` (invoice generation; running the generator twice creates nothing; co-tenants and capacity; one active lease per tenant; the database rejects edits/deletes of money rows and totals that don't add up; adjust/void rules; one-off invoices; renew; move-out voids future invoices; deposit settlement; expiry job; isolation: a manager limited to Property A gets NotFound for Property B's leases, tenants and invoices in lists, pages and actions).
 - Every new page renders (HTTP 200) for the owner on the dev server; the Maple-only manager gets 404 on Cedar Lane's property and lease pages.
 - `npm run test:e2e`: 7 passed, including `tests/e2e/leases.spec.ts` (assign tenant in the sheet → lease + invoices → adjust an invoice → move out).
 - Dev-database note: an early version of that e2e test clicked the sidebar "Invoices" link and so moved out the seeded Cedar Lane lease and added a $50 test charge to one of its invoices. The app behaved correctly and the test is fixed, but money rows are append-only, so that dev data stays. A fresh `docker compose` start, or a dev-database reset (only with the owner's OK), restores the demo.
 
-### Known gaps (planned)
-- Payments (record payment, partial/paid, receipts) and reminders: slice 2. Invoice pages say payments come next.
+### Known gaps after slice 1 (planned)
 - Tenant portal, invites and documents: slice 3. Maintenance, inspections, expenses, reports and the full `/lt` dashboard follow.
 
 ---
@@ -56,7 +79,7 @@
 - Reference folders were only read, never modified.
 
 ### Known gaps (planned)
-- Notifications bell is a placeholder ("You're all caught up") until reminders exist (Phase 2).
+- Notifications bell is a placeholder ("You're all caught up"); staff notifications (e.g. a tenant reported a payment) come with the tenant portal.
 - Property switcher lists every accessible property; filtering it by the current module's unit type comes with the Phase 2/3 list pages that use it.
 - `/api/files/[id]` (access-checked downloads) arrives with the first uploads (Phase 2).
 - Company settings and Exports pages: Phase 4 (launcher text already lists them).
@@ -64,6 +87,8 @@
 ### Still open (not blocking)
 - Sample of the owner's Excel model when it exists (Phase 4, to check export columns).
 - D-028 (one role per user) is a proposal: say if several roles per user are wanted.
+- Late fee rule (D-049): how many grace days, flat amount or percent, charged once or daily, any cap. Same rule for PA and NJ properties?
+- Reminders (D-047): turn them on when ready; should co-tenants get them too?
 
 ### Next: Phase 2 (Long-Term)
 Properties and units workspaces, leases, tenants + tenant portal (`/portal`, own session), invoices, manual payments with payment links, reminders by email, maintenance, inspections, expenses, reports, ported from OpenKOS.

@@ -1,4 +1,5 @@
 import {
+  Banknote,
   Building2,
   CalendarCheck,
   FileText,
@@ -26,7 +27,10 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
       { title: "OVERVIEW", items: [{ title: "Dashboard", href: "/lt", icon: LayoutGrid, exact: true }] },
       {
         title: "DAILY OPERATIONS",
-        items: [{ title: "Invoices", href: "/lt/invoices", icon: Receipt, permission: "invoices.view" }],
+        items: [
+          { title: "Invoices", href: "/lt/invoices", icon: Receipt, permission: "invoices.view" },
+          { title: "Payments", href: "/lt/payments", icon: Banknote, permission: "payments.view" },
+        ],
       },
       {
         title: "PORTFOLIO",

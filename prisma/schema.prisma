@@ -27,6 +27,11 @@ model Company {
   guestSiteName String?
   invoicePrefix String   @default("INV")
   leasePrefix   String   @default("LSE")
+  receiptPrefix String   @default("RCT")
+  /// Rent reminder emails to tenants (D-045). Off until the owner turns them on.
+  remindersEnabled    Boolean @default(false)
+  reminderDaysBefore  Int     @default(3)
+  reminderOverdueDays Int[]   @default([1, 3, 7])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -39,6 +44,7 @@ model Company {
   leases      Lease[]
   invoices    Invoice[]
   counters    Counter[]
+  payments    Payment[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -229,6 +235,7 @@ model Property {
   access   PropertyAccess[]
   leases   Lease[]
   invoices Invoice[]
+  payments  Payment[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -324,6 +331,7 @@ model Tenant {
 
   leaseLinks    LeaseTenant[]
   primaryLeases Lease[]       @relation("PrimaryTenant")
+  payments      Payment[]
 
   @@index([companyId, lastName])
 }
@@ -371,6 +379,8 @@ model Lease {
   tenants           LeaseTenant[]
   occupants         Occupant[]
   invoices          Invoice[]
+  payments          Payment[]
+  reminders         ReminderLog[]
   depositSettlement DepositSettlement?
 
   @@unique([companyId, reference])
@@ -486,6 +496,8 @@ model Invoice {
 
   lines       InvoiceLine[]
   adjustments InvoiceAdjustment[]
+  allocations PaymentAllocation[]
+  reminders   ReminderLog[]
 
   @@unique([companyId, number])
   @@unique([leaseId, periodStart])
@@ -575,4 +587,111 @@ model OutboundEmail {
   createdAt DateTime    @default(now())
 
   @@index([createdAt])
+}
+
+// ───────────────────────── Payments (Phase 2, slice 2) ─────────────────────────
+
+enum PaymentMethod {
+  cash
+  check
+  ach
+  zelle
+  venmo
+  money_order
+  card
+  other
+}
+
+enum PaymentStatus {
+  pending // reported (e.g. by a tenant), not yet counted
+  confirmed // counted toward invoices
+  rejected // a pending report that was not received
+  void // a confirmed payment that was reversed (bounced check, entered by mistake)
+}
+
+enum PaymentSource {
+  staff
+  tenant
+  gateway // reserved for a future online gateway (brief: Stripe later)
+}
+
+/**
+ * A payment received for a lease, split across its invoices by allocations.
+ * Append-only: amount, lease and allocations never change; the only changes
+ * are status moves pending→confirmed|rejected and confirmed→void (DB guard).
+ * Invoice.paidCents caches the confirmed allocations (DB check at commit).
+ */
+model Payment {
+  id            String        @id @default(cuid())
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId    String
+  property      Property      @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  leaseId       String
+  lease         Lease         @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  tenantId      String?
+  tenant        Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  number        String
+  receivedOn    DateTime      @db.Date
+  amountCents   Int
+  method        PaymentMethod
+  checkNumber   String?
+  reference     String?
+  notes         String?
+  source        PaymentSource @default(staff)
+  status        PaymentStatus @default(confirmed)
+  recordedById  String?
+  confirmedById String?
+  confirmedAt   DateTime?
+  rejectReason  String?
+  voidedAt      DateTime?
+  voidedById    String?
+  voidReason    String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  allocations PaymentAllocation[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status, receivedOn])
+  @@index([leaseId])
+  @@index([propertyId])
+}
+
+model PaymentAllocation {
+  id          String   @id @default(cuid())
+  paymentId   String
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amountCents Int
+  createdAt   DateTime @default(now())
+
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
+}
+
+enum ReminderType {
+  upcoming
+  due_today
+  overdue
+  manual
+}
+
+/** One row per reminder email; the unique key keeps the daily job from sending the same reminder twice (OpenKOS dedup). */
+model ReminderLog {
+  id          String       @id @default(cuid())
+  leaseId     String
+  lease       Lease        @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  invoiceId   String
+  invoice     Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  type        ReminderType
+  dedupeKey   String       @unique
+  toEmail     String
+  delivered   Boolean      @default(false)
+  sentById    String?
+  createdAt   DateTime     @default(now())
+
+  @@index([invoiceId])
+  @@index([leaseId])
 }
