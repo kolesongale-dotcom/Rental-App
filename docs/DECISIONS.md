@@ -260,3 +260,27 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Guests are matched by email, so a returning guest keeps one profile. Staff see guests and conversations only for properties they can access.
 
 **Not built yet (deferred):** changing dates or guests on a booking, refunds (record outside the app), collecting the security deposit, listing photos, online card payments, and emailing staff about new bookings, requests and guest messages (they show on the Reservations "Needs attention" view and as unread Messages). The last two are owner questions, added to the D-060 list.
+
+## Phase 3: short-term, slice 3: agreements, deposits, cleaning tasks (2026-12-08)
+
+**D-065 · Each confirmed stay gets a rental agreement the guest signs by typing their name.**
+- Made when a stay becomes confirmed (instant booking, staff booking, or accepting a request), not for requests, so a pending request never shows the address.
+- The text is built once and frozen: the company's agreement wording, the stay's facts (guest, address, dates and times, guests, total, deposit), the house rules and the cancellation policy from the booking snapshot. A SHA-256 fingerprint of the text is stored; the staff page warns if the text and fingerprint ever disagree.
+- The guest reads and signs from the trip page (`/stay/trips/<token>/agreement`): full name plus a consent box. Stored with the signature: time, IP address, browser, and the version signed. Only the version the guest was shown can be signed.
+- Staff can re-issue an unsigned agreement (it's voided, a new version is made with today's wording). A signed agreement is final, and stays signed if the stay is later cancelled. Cancelling or declining voids an unsigned one.
+- Database: text, fingerprint, version and stay can't change; pending → signed or void only; signed and void are final; never deleted; one current agreement per stay.
+- The wording is edited at Short-Term → Agreements → Edit wording, by someone with listing rights on every property. Until then a plain starter text is used. **It is general wording, not legal advice; the owner should have it checked for their state.**
+- Confirmation and "request accepted" emails ask the guest to sign. "Needs attention" shows stays arriving within 2 days with an unsigned agreement.
+
+**D-066 · Security deposits are a record, not money the app holds.**
+- When a confirmed stay's listing has a deposit, a deposit record is made: Expected → Received (date, method, reference) → Returned, Partly kept or Kept (date, amount kept and a reason). Cancelled or declined before it was received: "Not needed".
+- Database: the amount matches the booking and can't change; kept amounts must fit the outcome (none when returned, some but not all when partly kept, all when kept, with a reason); forward-only states; settled is final; never deleted.
+- "Needs attention" shows a deposit not received within 2 days of arrival, and a received deposit still held after the stay ended or was cancelled. The guest's trip page shows the deposit's status and any amount kept with the reason.
+- Damage claims beyond the deposit are not built (inventory: "Later").
+
+**D-067 · Cleaning tasks: one turnover clean per confirmed stay, plus any work staff add.**
+- A turnover clean is made with the stay: due on the check-out day, ready by the listing's check-in time, with a 9-step starter checklist. One per stay (unique key). It's cancelled if the stay is cancelled or declined while still to do; a no-show keeps it (the unit still needs checking).
+- Staff add other tasks (turnover clean, inspection, maintenance, other) on short-term units they can access, with due date and time, priority, assignee, notes and checklist. Assignees must be able to see that property's tasks.
+- Task page: tick, add and remove checklist steps (row-locked, so two people ticking at once don't undo each other), start, take it, mark done with notes, cancel, reopen. It shows the next arrival on the unit (dates only), so a cleaner knows the deadline without guest details.
+- Uses the existing `tasks.view`/`tasks.manage` permissions, so the Staff role and the Cleaner role template can work tasks. Agreements use the reservation permissions; deposits use stay payments.
+- The `stays` job (every 15 minutes) also fills in anything a confirmed stay is missing (agreement, deposit record, turnover clean) and tidies after closed stays, so stays booked before this change, and the demo stays, get them too.

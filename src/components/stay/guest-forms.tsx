@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Send } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useSubmit } from "@/components/lt/form";
-import { findTripAction, guestMessageAction, reserveAction } from "@/app/stay/actions";
+import { findTripAction, guestMessageAction, reserveAction, signAgreementAction } from "@/app/stay/actions";
 
 const input = "h-11 w-full rounded-xl border border-[var(--stay-line-strong)] px-3 aria-[invalid=true]:border-[var(--stay-danger)]";
 
@@ -95,6 +95,27 @@ export function FindTripForm() {
         <input id="email" type="email" inputMode="email" autoComplete="email" className={input} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} aria-invalid={!!errors.email} />
       </Field>
       <button type="submit" className="stay-button w-full sm:w-auto" disabled={pending}>{pending && <Spinner />} Email me the link</button>
+    </form>
+  );
+}
+
+export function SignAgreementForm({ token, version, suggested }: { token: string; version: number; suggested: string }) {
+  const [v, setV] = useState({ signerName: "", agree: false });
+  const { submit, pending, errors } = useSubmit(undefined, { quiet: true });
+  return (
+    <form noValidate onSubmit={(e) => { e.preventDefault(); submit(() => signAgreementAction(token, { ...v, version })); }} className="grid gap-4">
+      <FormError text={errors.form} />
+      <Field id="signerName" label="Full name" error={errors.signerName} hint={`For example: ${suggested}`}>
+        <input id="signerName" autoComplete="name" className={`${input} stay-display text-xl`} value={v.signerName} onChange={(e) => setV({ ...v, signerName: e.target.value })} aria-invalid={!!errors.signerName} maxLength={120} />
+      </Field>
+      <div className="grid gap-1.5">
+        <label className="flex items-start gap-3 text-sm">
+          <input id="agree" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--stay-accent)]" checked={v.agree} onChange={(e) => setV({ ...v, agree: e.target.checked })} aria-invalid={!!errors.agree} />
+          <span>I have read this agreement and agree to it. Typing my name is my signature.</span>
+        </label>
+        {errors.agree && <p className="text-sm text-[var(--stay-danger)]">{errors.agree}</p>}
+      </div>
+      <button type="submit" className="stay-button w-full sm:w-auto" disabled={pending}>{pending && <Spinner />} Sign agreement</button>
     </form>
   );
 }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requestMeta } from "@/lib/request";
 import { toFormState } from "@/server/action-result";
 import { findTrip, requestQuote, reserve, sendGuestMessage } from "@/server/stay/site";
+import { signAgreement } from "@/server/st/stay-ops";
 import type { FormState } from "@/server/validation";
 
 /**
@@ -53,6 +54,18 @@ export async function findTripAction(input: unknown): Promise<FormState> {
     const { ip } = await requestMeta();
     await findTrip(plain.parse(input) as never, ip);
     return { ok: true, message: "Check your email." };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+export async function signAgreementAction(tripToken: string, input: unknown): Promise<FormState> {
+  try {
+    const meta = await requestMeta();
+    const t = token.parse(tripToken);
+    await signAgreement(t, plain.parse(input) as never, meta);
+    revalidatePath(`/stay/trips/${t}`);
+    return { ok: true, message: "Signed. Thank you." };
   } catch (e) {
     return toFormState(e);
   }

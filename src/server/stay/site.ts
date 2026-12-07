@@ -202,6 +202,8 @@ async function tripByToken(token: string) {
       lines: { orderBy: { sortOrder: "asc" }, select: { kind: true, description: true, amountCents: true } },
       conversation: { select: { id: true, messages: { orderBy: { createdAt: "asc" }, take: 300, select: { id: true, direction: true, body: true, createdAt: true } } } },
       company: { select: { name: true, guestSiteName: true, phone: true, email: true } },
+      agreements: { where: { status: { not: "void" } }, select: { status: true, version: true, signerName: true, signedAt: true }, take: 1 },
+      deposit: { select: { status: true, amountCents: true, keptCents: true, keptReason: true } },
     },
   });
 }
@@ -244,6 +246,8 @@ export async function getTrip(token: string) {
     cancelReason: status === "cancelled" || status === "declined" ? r.cancelReason : null,
     messages: r.conversation?.messages ?? [],
     host: { name: r.company.guestSiteName || r.company.name, phone: r.company.phone, email: r.company.email },
+    agreement: r.agreements[0] ?? null,
+    deposit: r.deposit,
   };
 }
 export type Trip = NonNullable<Awaited<ReturnType<typeof getTrip>>>;

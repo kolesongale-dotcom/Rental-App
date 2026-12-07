@@ -1,7 +1,9 @@
 import {
   Banknote,
   BedDouble,
+  FileSignature,
   MessageSquare,
+  ListChecks,
   Building2,
   CalendarCheck,
   CalendarDays,
@@ -62,8 +64,10 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
         items: [
           { title: "Reservations", href: "/st/reservations", icon: BedDouble, permission: "reservations.view" },
           { title: "Calendar", href: "/st/calendar", icon: CalendarDays, permission: "calendar.view" },
+          { title: "Tasks", href: "/st/tasks", icon: ListChecks, permission: "tasks.view" },
           { title: "Guests", href: "/st/guests", icon: UserRound, permission: "guests.view" },
           { title: "Messages", href: "/st/messages", icon: MessageSquare, permission: "messages.view" },
+          { title: "Agreements", href: "/st/agreements", icon: FileSignature, permission: "reservations.view" },
           { title: "Listings", href: "/st/listings", icon: Home, permission: "listings.view" },
           { title: "Rates", href: "/st/rates", icon: CircleDollarSign, permission: "rates.view" },
         ],

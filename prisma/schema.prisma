@@ -33,6 +33,8 @@ model Company {
   remindersEnabled    Boolean  @default(false)
   reminderDaysBefore  Int      @default(3)
   reminderOverdueDays Int[]    @default([1, 3, 7])
+  /// Rental agreement wording for short-term stays (D-065). House rules, policy and stay facts are added per stay.
+  stayAgreementTerms  String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -58,6 +60,9 @@ model Company {
   calendarBlocks       CalendarBlock[]
   guests               Guest[]
   quotes               Quote[]
+  stayAgreements       StayAgreement[]
+  securityDeposits     SecurityDeposit[]
+  propertyTasks        PropertyTask[]
   reservations         Reservation[]
   stayPayments         StayPayment[]
   conversations        Conversation[]
@@ -90,6 +95,7 @@ model User {
   invitations    Invitation[]    @relation("InvitationUser")
   sentInvites    Invitation[]    @relation("InvitationSender")
   auditLogs      AuditLog[]
+  assignedTasks  PropertyTask[]  @relation("TaskAssignee")
 }
 
 enum SessionKind {
@@ -262,6 +268,9 @@ model Property {
   reservations      Reservation[]
   stayPayments      StayPayment[]
   conversations     Conversation[]
+  stayAgreements    StayAgreement[]
+  securityDeposits  SecurityDeposit[]
+  propertyTasks     PropertyTask[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -308,6 +317,7 @@ model Unit {
   listings          Listing[]
   calendarBlocks    CalendarBlock[]
   reservations      Reservation[]
+  propertyTasks     PropertyTask[]
 
   @@unique([propertyId, slug])
   @@index([propertyId])
@@ -1415,6 +1425,9 @@ model Reservation {
   payments       StayPayment[]
   calendarBlocks CalendarBlock[]
   conversation   Conversation?
+  agreements     StayAgreement[]
+  deposit        SecurityDeposit?
+  tasks          PropertyTask[]
 
   @@index([companyId, propertyId, checkIn])
   @@index([guestId])
@@ -1510,4 +1523,126 @@ model Message {
   createdAt      DateTime         @default(now())
 
   @@index([conversationId, createdAt])
+}
+
+// ───────────────────────── Short-term: agreements, deposits, tasks (D-065, D-066, D-067) ─────────────────────────
+
+enum StayAgreementStatus {
+  pending
+  signed
+  void
+}
+
+/// The rental agreement for one stay. Text is frozen when issued; the guest signs by typing their name.
+model StayAgreement {
+  id              String              @id @default(cuid())
+  companyId       String
+  company         Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId      String
+  property        Property            @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  reservationId   String
+  reservation     Reservation         @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  version         Int
+  status          StayAgreementStatus @default(pending)
+  terms           String
+  termsHash       String
+  signerName      String?
+  signedAt        DateTime?
+  signerIp        String?
+  signerUserAgent String?
+  voidedAt        DateTime?
+  voidedById      String?
+  voidReason      String?
+  createdById     String?
+  createdAt       DateTime            @default(now())
+
+  @@unique([reservationId, version])
+  @@index([companyId, propertyId, status])
+}
+
+enum SecurityDepositStatus {
+  expected
+  received
+  released
+  partially_kept
+  kept
+  cancelled
+}
+
+/// A refundable deposit for one stay: a record of what was received and returned. The app never holds money.
+model SecurityDeposit {
+  id            String                @id @default(cuid())
+  companyId     String
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId    String
+  property      Property              @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  reservationId String                @unique
+  reservation   Reservation           @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  amountCents   Int
+  status        SecurityDepositStatus @default(expected)
+  receivedOn    DateTime?             @db.Date
+  method        PaymentMethod?
+  reference     String?
+  settledOn     DateTime?             @db.Date
+  keptCents     Int                   @default(0)
+  keptReason    String?
+  updatedById   String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([companyId, propertyId, status])
+}
+
+enum PropertyTaskType {
+  turnover_clean
+  inspection
+  maintenance
+  other
+}
+
+enum PropertyTaskStatus {
+  open
+  in_progress
+  done
+  cancelled
+}
+
+enum PropertyTaskPriority {
+  low
+  normal
+  high
+}
+
+/// Cleaning, turnover and other work on a short-term unit. Turnover cleans are made for each confirmed stay.
+model PropertyTask {
+  id              String               @id @default(cuid())
+  companyId       String
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId      String
+  property        Property             @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId          String
+  unit            Unit                 @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  reservationId   String?
+  reservation     Reservation?         @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  type            PropertyTaskType
+  title           String
+  notes           String?
+  status          PropertyTaskStatus   @default(open)
+  priority        PropertyTaskPriority @default(normal)
+  dueOn           DateTime             @db.Date
+  dueTime         String?
+  assigneeId      String?
+  assignee        User?                @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  checklist       Json                 @default("[]")
+  completionNotes String?
+  completedAt     DateTime?
+  completedById   String?
+  cancelledAt     DateTime?
+  idempotencyKey  String?              @unique
+  createdById     String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([companyId, propertyId, status, dueOn])
+  @@index([assigneeId, status])
 }

@@ -80,6 +80,9 @@ export const PROPERTY_SCOPED_MODELS = {
   ReservationLine: (ctx: Ctx): Where => ({ reservation: byProperty(ctx) }),
   StayPayment: byProperty,
   Conversation: byProperty,
+  StayAgreement: byProperty,
+  SecurityDeposit: byProperty,
+  PropertyTask: byProperty,
   Message: (ctx: Ctx): Where => ({ conversation: byProperty(ctx) }),
   StoredFile: (ctx: Ctx): Where => (ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, documents: { some: documentScope(ctx) } }),
 } as const;
@@ -129,11 +132,14 @@ export const CREATE_RULES: Record<ScopedModel, "all-properties" | "company" | "p
   ReservationLine: "parent",
   StayPayment: "property",
   Conversation: "property",
+  StayAgreement: "property",
+  SecurityDeposit: "property",
+  PropertyTask: "property",
   Message: "parent",
 };
 
 /** Models with a companyId column that creates must set to the caller's company. */
-export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket", "Document", "StoredFile", "ExpenseCategory", "Expense", "RecurringExpense", "Listing", "CancellationPolicy", "CalendarBlock", "Guest", "Quote", "Reservation", "StayPayment", "Conversation"]);
+export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket", "Document", "StoredFile", "ExpenseCategory", "Expense", "RecurringExpense", "Listing", "CancellationPolicy", "CalendarBlock", "Guest", "Quote", "Reservation", "StayPayment", "Conversation", "StayAgreement", "SecurityDeposit", "PropertyTask"]);
 
 /** Models that hold no property data, or are only touched by auth/admin code with its own checks. */
 export const GLOBAL_MODELS = [

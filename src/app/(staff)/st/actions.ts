@@ -13,6 +13,8 @@ import { createRatePlan, deleteSeason, savePolicy, saveSeason, setRatePlanStatus
 import { createBlock, releaseBlock } from "@/server/st/calendar";
 import { changeReservation, createReservation, operatorQuote, recordStayPayment, updateReservationNotes, voidStayPayment } from "@/server/st/reservations";
 import { sendHostMessage, updateGuest } from "@/server/st/guests";
+import { receiveDeposit, reissueAgreement, settleDeposit, updateAgreementTerms } from "@/server/st/stay-ops";
+import { changeChecklist, changeTask, createTask, updateTask } from "@/server/st/tasks";
 
 /**
  * Short-term module server actions. Each checks the session and ids here; the services
@@ -164,4 +166,40 @@ export async function updateGuestAction(guestId: string, input: unknown) {
 
 export async function sendHostMessageAction(conversationId: string, input: unknown) {
   return run("Message sent. The guest was emailed.", ({ ctx, ip }) => sendHostMessage(ctx, id.parse(conversationId), plain.parse(input) as never, ip));
+}
+
+// ───────────────────────── Agreements, deposits, tasks ─────────────────────────
+
+export async function reissueAgreementAction(reservationId: unknown) {
+  return run("New agreement issued. The guest signs it on their trip page.", async ({ ctx, ip }) => reissueAgreement(ctx, id.parse(reservationId), ip));
+}
+
+export async function agreementTermsAction(input: unknown) {
+  return run("Agreement wording saved. New agreements use it.", async ({ ctx, ip }) => updateAgreementTerms(ctx, plain.parse(input) as never, ip));
+}
+
+export async function receiveDepositAction(reservationId: unknown, input: unknown) {
+  return run("Deposit recorded as received.", async ({ ctx, ip }) => receiveDeposit(ctx, id.parse(reservationId), plain.parse(input) as never, ip));
+}
+
+export async function settleDepositAction(reservationId: unknown, input: unknown) {
+  return run("Deposit settled.", async ({ ctx, ip }) => settleDeposit(ctx, id.parse(reservationId), plain.parse(input) as never, ip));
+}
+
+export async function createTaskAction(input: unknown) {
+  return run("Task created.", async ({ ctx, ip }) => createTask(ctx, plain.parse(input) as never, ip));
+}
+
+export async function updateTaskAction(taskId: unknown, input: unknown) {
+  return run("Task saved.", async ({ ctx, ip }) => updateTask(ctx, id.parse(taskId), plain.parse(input) as never, ip));
+}
+
+const TASK_OP_MESSAGES = { start: "Task started.", done: "Task done.", cancel: "Task cancelled.", reopen: "Task reopened.", take: "Task is yours." } as const;
+export async function taskOpAction(taskId: unknown, input: unknown) {
+  const op = z.object({ op: z.enum(["start", "done", "cancel", "reopen", "take"]) }).safeParse(input);
+  return run(op.success ? TASK_OP_MESSAGES[op.data.op] : "Saved.", async ({ ctx, ip }) => changeTask(ctx, id.parse(taskId), plain.parse(input) as never, ip));
+}
+
+export async function checklistAction(taskId: unknown, input: unknown) {
+  return run("Checklist saved.", async ({ ctx }) => changeChecklist(ctx, id.parse(taskId), plain.parse(input) as never));
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, BedDouble, CalendarDays, CircleDollarSign, Copy, MessageSquare, Receipt, StickyNote, UserRound } from "lucide-react";
+import { AlertTriangle, BedDouble, CalendarDays, CircleDollarSign, Copy, FileSignature, ListChecks, MessageSquare, Receipt, ShieldCheck, StickyNote, UserRound } from "lucide-react";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/permissions/authorize";
 import { NotFoundError } from "@/lib/permissions/context";
@@ -16,7 +16,10 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ModuleHeader } from "@/components/shell/page-header";
 import { NoAccess } from "@/components/shell/no-access";
-import { AttentionList, Callout, DescriptionList, DetailGrid, FactGrid, Muted, PageBody, PageHeader, Pill, plural, Section, StatTiles, StatusBadge, toneText } from "@/components/st/ui";
+import { AttentionList, Callout, DescriptionList, DetailGrid, FactGrid, LinkRows, Muted, PageBody, PageHeader, Pill, plural, Section, StatTiles, StatusBadge, toneText } from "@/components/st/ui";
+import { AGREEMENT_STATUS_LABELS, DEPOSIT_STATUS_LABELS, TASK_STATUS_LABELS } from "@/lib/stays/ops";
+import { AGREEMENT_TONE, DEPOSIT_TONE, TASK_TONE } from "@/components/st/ops-tones";
+import { ReceiveDeposit, ReissueAgreement, SettleDeposit } from "@/components/st/ops-widgets";
 import { NotesForm, RecordStayPayment, ReplyForm, ReservationActions, Thread, VoidStayPayment } from "@/components/st/reservation-widgets";
 
 export const metadata: Metadata = { title: "Reservation" };
@@ -36,6 +39,8 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   const managePay = can(ctx, "st.payments.manage") && r.status !== "pending" && r.status !== "declined";
   const manage = can(ctx, "reservations.manage");
   const closed = r.status === "cancelled" || r.status === "declined";
+  const live = r.status === "confirmed" || r.status === "in_stay";
+  const current = r.agreements.find((a) => a.status !== "void");
   return (
     <>
       <ModuleHeader variant="st" crumbs={[{ title: "Dashboard", href: "/st" }, { title: "Reservations", href: "/st/reservations" }, { title: r.code }]} />
@@ -137,6 +142,81 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                   <p className="px-4 py-4 text-sm text-muted-foreground">No payments recorded.</p>
                 )}
               </Section>
+
+              <Section
+                title="Agreement"
+                icon={FileSignature}
+                description={current?.status === "signed" ? undefined : live ? "The guest signs on their trip page by typing their name." : undefined}
+                action={manage && live && current?.status !== "signed" && <ReissueAgreement reservationId={r.id} hasCurrent={!!current} />}
+                flush
+              >
+                {r.agreements.length ? (
+                  <LinkRows
+                    items={r.agreements.map((a) => ({
+                      id: a.id,
+                      href: `/st/agreements/${a.id}`,
+                      title: `Version ${a.version}`,
+                      meta: (
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          <StatusBadge tone={AGREEMENT_TONE[a.status]} label={AGREEMENT_STATUS_LABELS[a.status]} />
+                          {a.status === "signed" ? <span>by {a.signerName}, {when(a.signedAt)}</span> : a.status === "void" ? <span>{a.voidReason}</span> : <span>issued {when(a.createdAt)}</span>}
+                        </span>
+                      ),
+                    }))}
+                  />
+                ) : (
+                  <p className="px-4 py-4 text-sm text-muted-foreground">{r.status === "pending" ? "Made when the request is accepted." : "No agreement."}</p>
+                )}
+              </Section>
+
+              {(r.deposit || r.depositCents > 0) && (
+                <Section
+                  title="Security deposit"
+                  icon={ShieldCheck}
+                  description="A record of the refundable deposit. The money is held outside the app."
+                  action={
+                    r.deposit && can(ctx, "st.payments.manage") ? (
+                      r.deposit.status === "expected" ? <ReceiveDeposit reservationId={r.id} amountCents={r.deposit.amountCents} today={r.today} /> : r.deposit.status === "received" ? <SettleDeposit reservationId={r.id} amountCents={r.deposit.amountCents} today={r.today} /> : null
+                    ) : null
+                  }
+                  flush
+                >
+                  {r.deposit ? (
+                    <DescriptionList
+                      items={[
+                        { label: "Amount", value: formatCents(r.deposit.amountCents) },
+                        { label: "Status", value: <StatusBadge tone={DEPOSIT_TONE[r.deposit.status]} label={DEPOSIT_STATUS_LABELS[r.deposit.status]} /> },
+                        ...(r.deposit.receivedOn ? [{ label: "Received", value: `${formatISODate(r.deposit.receivedOn)}${r.deposit.method ? ` · ${PAYMENT_METHOD_LABELS[r.deposit.method as keyof typeof PAYMENT_METHOD_LABELS]}` : ""}${r.deposit.reference ? ` #${r.deposit.reference}` : ""}` }] : []),
+                        ...(r.deposit.settledOn ? [{ label: r.deposit.status === "released" ? "Returned" : "Settled", value: formatISODate(r.deposit.settledOn) }] : []),
+                        ...(r.deposit.keptCents > 0 ? [{ label: "Kept", value: `${formatCents(r.deposit.keptCents)}: ${r.deposit.keptReason ?? ""}` }, { label: "Returned", value: formatCents(r.deposit.amountCents - r.deposit.keptCents) }] : []),
+                      ]}
+                    />
+                  ) : (
+                    <p className="px-4 py-4 text-sm text-muted-foreground">{formatCents(r.depositCents)} is recorded when the stay is confirmed.</p>
+                  )}
+                </Section>
+              )}
+
+              {r.tasks && (
+                <Section title="Tasks" icon={ListChecks} count={r.tasks.length} action={can(ctx, "tasks.manage") && <Button asChild size="sm" variant="ghost"><Link href={`/st/tasks/new?unit=${r.unit.id}`}>New task</Link></Button>} flush>
+                  <LinkRows
+                    empty={r.status === "pending" ? "The turnover clean is made when the request is accepted." : "No tasks."}
+                    items={r.tasks.map((t) => ({
+                      id: t.id,
+                      href: `/st/tasks/${t.id}`,
+                      title: t.title,
+                      meta: (
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          <StatusBadge tone={TASK_TONE[t.status]} label={TASK_STATUS_LABELS[t.status]} />
+                          <span>due {formatISODate(t.dueOn)}{t.dueTime ? ` by ${timeText(t.dueTime)}` : ""}</span>
+                          {t.checklist.length > 0 && <span>{t.done}/{t.checklist.length} done</span>}
+                          <span>{t.assignee?.name ?? "Not assigned"}</span>
+                        </span>
+                      ),
+                    }))}
+                  />
+                </Section>
+              )}
 
               {can(ctx, "messages.view") && r.conversationId && (
                 <Section title="Messages" icon={MessageSquare} count={r.messages.length} description="Between you and the guest. They read and reply on their trip page." flush>

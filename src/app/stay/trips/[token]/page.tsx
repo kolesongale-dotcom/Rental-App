@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, CircleCheck, Clock, ExternalLink, Hourglass, MapPin, XCircle } from "lucide-react";
+import { FileSignature, CalendarDays, CircleCheck, Clock, ExternalLink, Hourglass, MapPin, XCircle } from "lucide-react";
 import { formatRange } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { timeText } from "@/lib/stays/listing";
@@ -13,6 +13,17 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your trip", referrer: "no-referrer", robots: { index: false, follow: false } };
 
 const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" });
+function depositText(d: Trip["deposit"], amount: number) {
+  const a = formatCents(amount);
+  switch (d?.status) {
+    case "received": return `Your ${a} refundable security deposit was received. It's returned after check-out.`;
+    case "released": return `Your ${a} security deposit was returned.`;
+    case "partially_kept": return `${formatCents(d.keptCents)} of your ${a} deposit was kept (${d.keptReason}); the rest was returned.`;
+    case "kept": return `Your ${a} deposit was kept: ${d.keptReason}`;
+    case "cancelled": return `No security deposit is due.`;
+    default: return `Plus a ${a} refundable security deposit, handled by the host.`;
+  }
+}
 const when = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 function StatusBanner({ t }: { t: Trip }) {
@@ -85,6 +96,17 @@ export default async function TripPage({ params }: { params: Promise<{ token: st
         </div>
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
+          {t.agreement && (
+            <section className={`stay-card p-5 ${t.agreement.status === "pending" && open ? "stay-card-raised" : ""}`} aria-labelledby="agr-h">
+              <h2 id="agr-h" className="flex items-center gap-2 text-lg font-semibold"><FileSignature className="size-5" aria-hidden />Rental agreement</h2>
+              {t.agreement.status === "signed" ? (
+                <p className="mt-2 flex items-center gap-1.5 text-sm text-[var(--stay-ok)]"><CircleCheck className="size-4" aria-hidden />Signed by {t.agreement.signerName}</p>
+              ) : (
+                <p className="mt-2 text-sm text-[var(--stay-ink-2)]">{open ? "Please read and sign it before you arrive." : "Not signed."}</p>
+              )}
+              <Link href={`/stay/trips/${token}/agreement`} className={`stay-button mt-4 w-full ${t.agreement.status === "signed" || !open ? "stay-button-quiet" : ""}`}>{t.agreement.status === "pending" && open ? "Read and sign" : "Read the agreement"}</Link>
+            </section>
+          )}
           <section className="stay-card p-5" aria-labelledby="pay-h">
             <h2 id="pay-h" className="text-lg font-semibold">Payment</h2>
             <dl className="mt-3 divide-y divide-[var(--stay-line)] text-sm">
@@ -94,7 +116,7 @@ export default async function TripPage({ params }: { params: Promise<{ token: st
               {m.paidCents > 0 && <div className="flex justify-between gap-3 py-2"><dt>Paid</dt><dd className="tabular-nums">−{formatCents(m.paidCents)}</dd></div>}
               {open && <div className="flex justify-between gap-3 py-2 font-semibold"><dt>Still owed</dt><dd className="tabular-nums">{formatCents(Math.max(0, m.balanceCents))}</dd></div>}
             </dl>
-            {m.depositCents > 0 && <p className="mt-2 text-xs text-[var(--stay-muted)]">Plus a {formatCents(m.depositCents)} refundable security deposit, handled by the host.</p>}
+            {m.depositCents > 0 && <p className="mt-2 text-xs text-[var(--stay-muted)]">{depositText(t.deposit, m.depositCents)}</p>}
             {owes && m.paymentDueAt && <p className="mt-3 flex items-center gap-1.5 text-sm"><Clock className="size-4" aria-hidden />Due by {when(m.paymentDueAt)}</p>}
             {owes && m.paymentLinkUrl && (
               <a href={m.paymentLinkUrl} target="_blank" rel="noopener noreferrer" className="stay-button mt-4 w-full">Pay {formatCents(m.balanceCents)} <ExternalLink className="size-4" aria-hidden /><span className="sr-only">(opens the host&apos;s payment page)</span></a>

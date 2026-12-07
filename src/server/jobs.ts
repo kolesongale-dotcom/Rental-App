@@ -30,7 +30,8 @@ export const JOBS = {
   reminders: async () => sendDueReminders(),
   /** Record recurring bills that are due (once per date: unique recurringExpenseId + date). */
   expenses: async () => generateRecurringExpenses(),
-  /** Every 15 minutes: expire old stay quotes; email one reminder per confirmed stay whose payment is past due (D-022). */
+  /** Every 15 minutes: expire old stay quotes; one reminder per confirmed stay whose payment is past due (D-022);
+   *  give confirmed stays anything they are missing (agreement, deposit record, turnover clean) and tidy closed ones (D-065..D-067). */
   stays: async () => runStayJobs(),
 } as const;
 

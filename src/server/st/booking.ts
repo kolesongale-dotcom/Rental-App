@@ -16,6 +16,7 @@ import { companyToday } from "../company";
 import { ValidationError } from "../errors";
 import { usPhone } from "../lt/tenants";
 import { holdNights } from "./calendar";
+import { onStayConfirmed, sweepStayOps } from "./stay-ops";
 import { optText, wholeNumber } from "./common";
 
 /**
@@ -300,6 +301,7 @@ async function writeReservation(
     notes: `Reservation ${code}`,
     createdById: a.createdById ?? null,
   });
+  if (a.status === "confirmed") await onStayConfirmed(tx, id, a.createdById ?? null);
   return { id, code };
 }
 
@@ -397,7 +399,7 @@ export async function sendBookingEmail(reservationId: string) {
   const confirmed = r.status === "confirmed";
   const due = dueText(r.paymentDueAt);
   const lines = confirmed
-    ? [`Your stay at ${r.listing.title} is booked. Thank you!`, `Please pay ${formatCents(r.totalCents)}${due ? ` by ${due}` : ""}.${r.paymentLinkUrl ? " Use the button below." : " We'll be in touch about how to pay."}`]
+    ? [`Your stay at ${r.listing.title} is booked. Thank you!`, `Please pay ${formatCents(r.totalCents)}${due ? ` by ${due}` : ""}.${r.paymentLinkUrl ? " Use the button below." : " We'll be in touch about how to pay."}`, "Please read and sign your rental agreement on your trip page before you arrive."]
     : [`We got your request to stay at ${r.listing.title}. The host will reply soon; you'll get an email either way.`, "You don't need to pay anything until your request is accepted."];
   return sendMail(
     stayEmail({
@@ -419,7 +421,7 @@ export async function sendStatusEmail(reservationId: string, kind: "approved" | 
   const due = dueText(r.paymentDueAt);
   const owed = formatCents(r.totalCents - r.paidCents);
   const copy = {
-    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted.`, `Please pay ${owed}${due ? ` by ${due}` : ""}.`], pay: true },
+    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted.`, `Please pay ${owed}${due ? ` by ${due}` : ""}.`, "Please read and sign your rental agreement on your trip page before you arrive."], pay: true },
     declined: { subject: `Request not accepted: ${r.listing.title}`, lines: [`Sorry, the host couldn't accept your request for these dates. You haven't been charged.`], pay: false },
     cancelled: { subject: `Cancelled: ${r.listing.title}`, lines: [`Your reservation ${r.confirmationCode} was cancelled.${r.cancelReason ? ` Reason: ${r.cancelReason}` : ""}`, "If you paid anything, the host will contact you about a refund under the cancellation policy."], pay: false },
     payment_reminder: { subject: `Payment reminder: ${r.listing.title}`, lines: [`We haven't recorded your payment yet. ${owed} is still due${due ? ` (it was due ${due})` : ""}.`, "If you've already paid, thank you, and please ignore this message."], pay: true },
@@ -456,6 +458,6 @@ export async function runStayJobs(now = new Date()) {
     if (claimed.count !== 1) continue;
     if (await sendStatusEmail(r.id, "payment_reminder").catch(() => false)) reminders++;
   }
-  return { quotesExpired: expired.count, paymentReminders: reminders };
+  return { quotesExpired: expired.count, paymentReminders: reminders, ...(await sweepStayOps()) };
 }
 

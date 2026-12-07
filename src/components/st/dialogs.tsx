@@ -27,7 +27,7 @@ export function FormDialog({
   pending: boolean;
   formError?: string;
   onSubmit: () => void;
-  children: ReactNode;
+  children?: ReactNode;
   extra?: ReactNode;
 }) {
   return (

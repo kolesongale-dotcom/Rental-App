@@ -13,6 +13,8 @@ import { companyToday, nextNumber } from "../company";
 import { ValidationError } from "../errors";
 import { guestInput, loadPricedListing, priceStay, reserveForOperator, sendStatusEmail, stayInput, tripUrl, type StayInput } from "./booking";
 import { NightsTakenError } from "./calendar";
+import { onStayClosed, onStayConfirmed } from "./stay-ops";
+import { openTasks } from "./tasks";
 import { dollarsToCents, isOverlapError, listParams, optText, pageSlice, reqText, yesNo } from "./common";
 
 /** Staff side of reservations (adapted from Openfront Rental's reservations workspace, MIT). */
@@ -25,6 +27,8 @@ const listInclude = {
   unit: { select: { id: true, name: true } },
   property: { select: { id: true, name: true } },
   conversation: { select: { id: true, lastMessageAt: true, staffReadAt: true } },
+  agreements: { where: { status: { not: "void" } }, select: { status: true }, take: 1 },
+  deposit: { select: { status: true } },
 } as const satisfies Prisma.ReservationInclude;
 
 type ListRow = Prisma.ReservationGetPayload<{ include: typeof listInclude }>;
@@ -55,7 +59,9 @@ function shape(r: ListRow, today: ISODate) {
     property: r.property,
     createdAt: r.createdAt,
     unread: !!r.conversation?.lastMessageAt && (!r.conversation.staffReadAt || r.conversation.staffReadAt < r.conversation.lastMessageAt),
-    attention: attentionReasons({ status, checkIn, checkOut, paymentState: r.paymentState, paymentDueAt: r.paymentDueAt, totalCents: r.totalCents }, today),
+    agreementStatus: r.agreements[0]?.status ?? null,
+    depositStatus: r.deposit?.status ?? null,
+    attention: attentionReasons({ status, checkIn, checkOut, paymentState: r.paymentState, paymentDueAt: r.paymentDueAt, totalCents: r.totalCents, agreement: r.agreements[0]?.status, deposit: r.deposit?.status }, today),
   };
 }
 export type ReservationRow = ReturnType<typeof shape>;
@@ -154,6 +160,9 @@ export async function getReservation(ctx: StaffContext, id: string) {
     messages: (r.conversation?.messages ?? []).map((m) => ({ id: m.id, direction: m.direction, body: m.body, createdAt: m.createdAt, sender: m.direction === "from_guest" ? `${r.guest.firstName} ${r.guest.lastName}` : (who(m.senderUserId) ?? "Host") })),
     ops: can(ctx, "reservations.manage") ? allowedOps({ status, checkIn: fromDb(r.checkIn), checkOut: fromDb(r.checkOut) }, today) : [],
     tripUrl: tripUrl(r.id),
+    agreements: await scopedDb(ctx).stayAgreement.findMany({ where: { reservationId: r.id }, orderBy: { version: "desc" }, select: { id: true, version: true, status: true, signerName: true, signedAt: true, createdAt: true, voidReason: true } }),
+    deposit: await scopedDb(ctx).securityDeposit.findFirst({ where: { reservationId: r.id } }).then((d) => d && { ...d, receivedOn: d.receivedOn ? fromDb(d.receivedOn) : null, settledOn: d.settledOn ? fromDb(d.settledOn) : null }),
+    tasks: can(ctx, "tasks.view") ? await openTasks(ctx, { reservationId: r.id }) : null,
   };
 }
 export type ReservationDetail = Awaited<ReturnType<typeof getReservation>>;
@@ -255,7 +264,11 @@ export async function changeReservation(ctx: StaffContext, id: string, input: z.
     // Status moves only from what we read (no lost updates if two people click at once).
     const moved = await tx.reservation.updateMany({ where: { id, status }, data: data as Prisma.ReservationUpdateManyMutationInput });
     if (moved.count !== 1) throw new ValidationError("Someone else just changed this reservation. Reload the page.");
-    if (d.op === "decline" || d.op === "cancel" || d.op === "no_show") await releaseNights(tx, id, ctx.userId);
+    if (d.op === "decline" || d.op === "cancel" || d.op === "no_show") {
+      await releaseNights(tx, id, ctx.userId);
+      await onStayClosed(tx, id, d.op === "decline" ? "declined" : d.op === "cancel" ? "cancelled" : "no_show", ctx.userId);
+    }
+    if (d.op === "approve") await onStayConfirmed(tx, id, ctx.userId);
     await audit({ action: `reservation.${d.op}`, actorId: ctx.userId, companyId: ctx.companyId, targetType: "Reservation", targetId: id, propertyId: r.propertyId, meta: { code: r.confirmationCode, from: status, reason: d.reason }, ip }, tx);
   });
   const email = d.op === "approve" ? "approved" : d.op === "decline" ? "declined" : d.op === "cancel" && d.notifyGuest ? "cancelled" : null;
