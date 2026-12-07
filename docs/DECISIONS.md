@@ -192,3 +192,20 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Editing a bill changes only dates not yet recorded.
 - **Pause and resume:** pause stops new dates. Resume skips the dates missed while paused, so pausing over the winter doesn't record winter lawn care on resume. OpenKOS resumes from the stored next date, which would record them.
 - End stops the bill for good; the expenses it already recorded stay.
+
+## Phase 2: dashboard and reports (2026-12-08)
+
+**D-058 · One overview dashboard plus an Income and Expenses report.**
+- OpenKOS has three dashboards: overview, rent and financial. Its rent dashboard is an invoice queue, which our Invoices list already covers with Overdue, Pending and Partial filters.
+- `/lt` is the overview: occupancy, money collected this month, overdue rent, expenses this month (with net), a Needs Attention list (overdue invoices, invoices due today, payments to review, open tickets, leases ending within 60 days) and recent activity from the audit log.
+- `/lt/reports` is the financial view.
+- Each block shows only if the user may see that module. Every number goes through the property scope, and so does the activity feed.
+- Roles without the dashboard (e.g. Maintenance Tech) are sent to their first section instead of a "no access" page.
+
+**D-059 · Reports are cash basis, with Schedule E totals and a CSV.**
+- Income is money received (confirmed payments by date received). Expenses are recorded and not voided, by date spent. This is how most small U.S. landlords file.
+- Rent billed in the period is shown alongside for comparison.
+- Periods: this month, this quarter, this year, last year, or custom dates. Filters: one property or all.
+- Breakdowns by property, by Schedule E line (D-055) and by month.
+- **Download CSV** produces an Excel-friendly file (UTF-8 with BOM, MM/DD/YYYY, plain amounts, as in data-model §6) at `/api/reports/income-expenses`, signed-in and scoped like the page.
+- The full export module (ExportJob, per-dataset files) is still to come.

@@ -1,6 +1,10 @@
 # Status
 
-## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance, documents, expenses. Next: dashboard and reports, tenant portal.
+## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance, documents, expenses, dashboard and reports. Next: tenant portal (third stop).
+
+### Phase 2: dashboard and reports (2026-12-08)
+- `/lt` overview (stat cards, Needs Attention, Recent Activity; respects the property switcher) and `/lt/reports` Income and Expenses (period links, custom dates, property filter, by property, by Schedule E line, by month) with a CSV download. Reports nav item. (`src/server/lt/dashboard.ts`, `src/app/(staff)/lt/page.tsx`, `src/app/(staff)/lt/reports/page.tsx`, `src/app/api/reports/income-expenses/route.ts`.)
+- Tests: `tests/integration/dashboard.test.ts` (owner vs manager A numbers, property filter, voided expenses excluded, report totals by property/line/month, out-of-scope property ignored, periods, CSV format and sign-in). `npm test`: 160 passed. `tests/e2e/dashboard.spec.ts`: dashboard to reports, period switch, CSV download, no sideways scroll at phone width.
 
 ### Phase 2: expenses (2026-12-08)
 - Expenses page (Record Expense with optional receipt, edit, void; filters for status, category, property; totals for this month, year to date and the current filter) and a Recurring Bills tab (add, edit, pause, resume, end). Schedule E categories with a Categories sheet. Hourly `expenses` job (cron endpoint + `docker/scheduler.mjs`). Seed adds two expenses and a monthly insurance bill on the first property. (`src/lib/expenses/recurrence.ts`, `src/server/lt/expenses.ts`, `src/components/lt/expense-sheets.tsx`, `src/components/lt/expenses-table.tsx`, `src/app/(staff)/lt/expenses/`, migration `20261208030000_expenses`.)

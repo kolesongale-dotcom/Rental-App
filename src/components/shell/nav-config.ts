@@ -11,6 +11,7 @@ import {
   Users,
   Wrench,
   Wallet,
+  ChartColumn,
   type LucideIcon,
 } from "lucide-react";
 
@@ -26,7 +27,7 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
   lt: {
     title: "Long-Term Rentals",
     sections: [
-      { title: "OVERVIEW", items: [{ title: "Dashboard", href: "/lt", icon: LayoutGrid, exact: true }] },
+      { title: "OVERVIEW", items: [{ title: "Dashboard", href: "/lt", icon: LayoutGrid, exact: true, permission: "lt.dashboard.view" }] },
       {
         title: "DAILY OPERATIONS",
         items: [
@@ -34,6 +35,7 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
           { title: "Payments", href: "/lt/payments", icon: Banknote, permission: "payments.view" },
           { title: "Maintenance", href: "/lt/maintenance", icon: Wrench, permission: "maintenance.view" },
           { title: "Expenses", href: "/lt/expenses", icon: Wallet, permission: "expenses.view" },
+          { title: "Reports", href: "/lt/reports", icon: ChartColumn, permission: "lt.reports.view" },
         ],
       },
       {
