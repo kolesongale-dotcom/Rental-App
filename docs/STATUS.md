@@ -1,6 +1,10 @@
 # Status
 
-## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance, documents. Next: expenses, dashboard and reports, tenant portal.
+## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance, documents, expenses. Next: dashboard and reports, tenant portal.
+
+### Phase 2: expenses (2026-12-08)
+- Expenses page (Record Expense with optional receipt, edit, void; filters for status, category, property; totals for this month, year to date and the current filter) and a Recurring Bills tab (add, edit, pause, resume, end). Schedule E categories with a Categories sheet. Hourly `expenses` job (cron endpoint + `docker/scheduler.mjs`). Seed adds two expenses and a monthly insurance bill on the first property. (`src/lib/expenses/recurrence.ts`, `src/server/lt/expenses.ts`, `src/components/lt/expense-sheets.tsx`, `src/components/lt/expenses-table.tsx`, `src/app/(staff)/lt/expenses/`, migration `20261208030000_expenses`.)
+- Tests: `tests/unit/recurrence.test.ts` (month-end anchoring, weeks/quarters/years, end date, catch-up cap, resume index) and `tests/integration/expenses.test.ts` (Schedule E presets, category rules, receipt upload, bad input refused, DB trigger blocks amount changes and deletes, void drops from totals, property isolation, recurring: immediate catch-up, once per date across job runs, edits, pause/resume/end, isolation). `npm test`: 154 passed. `tests/e2e/expenses.spec.ts`: record with receipt, open the receipt, void.
 
 ### Phase 2: documents (2026-12-08)
 - Documents tab on tenants, leases and properties; Photos and files on maintenance tickets: upload sheet (type, name, share with tenant), open, download, edit, delete. Access-checked downloads at `/api/files/[id]`. (`src/server/files.ts`, `src/server/lt/documents.ts`, `src/components/lt/documents-panel.tsx`, `src/app/api/files/[id]/route.ts`, migration `20261208020000_documents`; server-action upload limit 11 MB in `next.config.ts`.)

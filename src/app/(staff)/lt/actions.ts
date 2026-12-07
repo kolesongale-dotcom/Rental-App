@@ -23,6 +23,7 @@ import { createLease, moveOutLease, renewLease, settleDeposit, updateLease } fro
 import { adjustInvoice, createManualInvoice, voidInvoice } from "@/server/lt/invoices";
 import { recordPayment, verifyPayment, voidPayment } from "@/server/lt/payments";
 import { sendInvoiceReminder, updateReminderSettings } from "@/server/lt/reminders";
+import { createRecurring, recordExpense, saveCategory, setRecurringState, updateExpense, updateRecurring, voidExpense } from "@/server/lt/expenses";
 import { deleteDocument, updateDocument, uploadDocument } from "@/server/lt/documents";
 import { assignTicket, changeTicketStatus, createTicket, deleteTicket, updateTicket } from "@/server/lt/maintenance";
 
@@ -253,5 +254,49 @@ export async function updateDocumentAction(documentId: string, input: unknown) {
 export async function deleteDocumentAction(documentId: string) {
   return run("Document deleted.", async ({ ctx, ip }) => {
     await deleteDocument(ctx, id.parse(documentId), ip);
+  });
+}
+
+// ── Expenses ──
+const formFields = (form: FormData) => Object.fromEntries([...form.entries()].filter(([k, v]) => k !== "receipt" && typeof v === "string")) as Record<string, string>;
+
+export async function recordExpenseAction(form: FormData) {
+  return run("Expense recorded.", async ({ ctx, ip }) => {
+    if (!(form instanceof FormData)) throw new Error("Bad request");
+    return (await recordExpense(ctx, formFields(form) as never, form.get("receipt"), ip)).id;
+  });
+}
+
+export async function updateExpenseAction(expenseId: string, form: FormData) {
+  return run("Expense updated.", async ({ ctx, ip }) => {
+    if (!(form instanceof FormData)) throw new Error("Bad request");
+    await updateExpense(ctx, id.parse(expenseId), formFields(form) as never, form.get("receipt"), ip);
+  });
+}
+
+export async function voidExpenseAction(expenseId: string, input: unknown) {
+  return run("Expense voided.", async ({ ctx, ip }) => {
+    await voidExpense(ctx, id.parse(expenseId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function saveExpenseCategoryAction(categoryId: string | null, input: unknown) {
+  return run("Category saved.", async ({ ctx, ip }) => {
+    await saveCategory(ctx, categoryId === null ? null : id.parse(categoryId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function saveRecurringAction(recurringId: string | null, input: unknown) {
+  return run(recurringId ? "Recurring bill updated." : "Recurring bill added.", async ({ ctx, ip }) => {
+    if (recurringId) return void (await updateRecurring(ctx, id.parse(recurringId), plain.parse(input) as never, ip));
+    await createRecurring(ctx, plain.parse(input) as never, ip);
+  });
+}
+
+export async function recurringStateAction(recurringId: string, input: unknown) {
+  const msg = { pause: "Recurring bill paused.", resume: "Recurring bill resumed.", end: "Recurring bill ended." } as Record<string, string>;
+  const a = (plain.parse(input) as { action?: string }).action ?? "";
+  return run(msg[a] ?? "Saved.", async ({ ctx, ip }) => {
+    await setRecurringState(ctx, id.parse(recurringId), plain.parse(input) as never, ip);
   });
 }

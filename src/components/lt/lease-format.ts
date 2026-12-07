@@ -127,3 +127,22 @@ export const TICKET_ASSIGNED_FILTER: FilterMeta = {
     { value: "none", label: "Unassigned" },
   ],
 };
+
+export const EXPENSE_STATUS_FILTER: FilterMeta = {
+  key: "status",
+  label: "Status",
+  options: [
+    { value: "active", label: "Recorded" },
+    { value: "voided", label: "Voided" },
+  ],
+};
+
+export const RECURRING_STATE_FILTER: FilterMeta = {
+  key: "state",
+  label: "Status",
+  options: [
+    { value: "active", label: "Active" },
+    { value: "paused", label: "Paused" },
+    { value: "finished", label: "Finished" },
+  ],
+};

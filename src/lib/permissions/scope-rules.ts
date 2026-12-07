@@ -57,6 +57,9 @@ export const PROPERTY_SCOPED_MODELS = {
   ReminderLog: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
   MaintenanceTicket: byProperty,
   Document: documentScope,
+  ExpenseCategory: (ctx: Ctx): Where => ({ companyId: ctx.companyId }),
+  Expense: byProperty,
+  RecurringExpense: byProperty,
   StoredFile: (ctx: Ctx): Where => (ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, documents: { some: documentScope(ctx) } }),
 } as const;
 
@@ -89,10 +92,13 @@ export const CREATE_RULES: Record<ScopedModel, "all-properties" | "company" | "p
   MaintenanceTicket: "property",
   Document: "company",
   StoredFile: "company",
+  ExpenseCategory: "company",
+  Expense: "property",
+  RecurringExpense: "property",
 };
 
 /** Models with a companyId column that creates must set to the caller's company. */
-export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket", "Document", "StoredFile"]);
+export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket", "Document", "StoredFile", "ExpenseCategory", "Expense", "RecurringExpense"]);
 
 /** Models that hold no property data, or are only touched by auth/admin code with its own checks. */
 export const GLOBAL_MODELS = [

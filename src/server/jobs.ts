@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { expireLeases, generateAllInvoices } from "./lt/invoice-engine";
 import { sendDueReminders } from "./lt/reminders";
+import { generateRecurringExpenses } from "./lt/expenses";
 
 /**
  * Scheduled jobs. Each takes a Postgres advisory lock so two runners (cron
@@ -26,6 +27,8 @@ export const JOBS = {
   },
   /** Rent reminder emails (only for companies that turned them on). Each reminder is sent once (ReminderLog key). */
   reminders: async () => sendDueReminders(),
+  /** Record recurring bills that are due (once per date: unique recurringExpenseId + date). */
+  expenses: async () => generateRecurringExpenses(),
 } as const;
 
 export type JobName = keyof typeof JOBS;

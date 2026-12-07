@@ -85,6 +85,15 @@ const CONFIGS: Record<string, Record<string, Config>> = {
     high: { label: "High", tone: "amber" },
     urgent: { label: "Urgent", tone: "red" },
   },
+  expense: {
+    active: { label: "Recorded", tone: "green" },
+    voided: { label: "Voided", variant: "secondary" },
+  },
+  recurring: {
+    active: { label: "Active", tone: "green" },
+    paused: { label: "Paused", tone: "amber" },
+    finished: { label: "Finished", variant: "secondary" },
+  },
   settlement: {
     draft: { label: "Draft", tone: "amber" },
     settled: { label: "Settled", tone: "green" },

@@ -49,6 +49,9 @@ model Company {
   tickets     MaintenanceTicket[]
   files       StoredFile[]
   documents   Document[]
+  expenseCategories ExpenseCategory[]
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -242,6 +245,8 @@ model Property {
   payments  Payment[]
   tickets   MaintenanceTicket[]
   documents Document[]
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -283,6 +288,8 @@ model Unit {
   leases Lease[]
 
   tickets     MaintenanceTicket[]
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
   @@unique([propertyId, slug])
   @@index([propertyId])
 }
@@ -813,6 +820,8 @@ model Document {
   lease            Lease?             @relation(fields: [leaseId], references: [id], onDelete: Restrict)
   ticketId         String?
   ticket           MaintenanceTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  expenseId        String?
+  expense          Expense?           @relation(fields: [expenseId], references: [id], onDelete: Restrict)
   fileId           String
   file             StoredFile         @relation(fields: [fileId], references: [id], onDelete: Restrict)
   type             DocumentType       @default(other)
@@ -827,4 +836,102 @@ model Document {
   @@index([tenantId])
   @@index([leaseId])
   @@index([ticketId])
+  @@index([expenseId])
+}
+
+// ───────────────────────── Expenses (Phase 2) ─────────────────────────
+
+/** Per-company expense categories, preset to IRS Schedule E lines (OpenKOS expense categories, Apache-2.0). */
+model ExpenseCategory {
+  id                String             @id @default(cuid())
+  companyId         String
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  name              String
+  scheduleELine     Int?
+  sortOrder         Int                @default(0)
+  isActive          Boolean            @default(true)
+  createdAt         DateTime           @default(now())
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
+
+  @@unique([companyId, name])
+}
+
+enum ExpenseStatus {
+  active
+  voided
+}
+
+/**
+ * Money spent on a property. Amount, date and property never change after
+ * recording (void and record again); voided rows stay for the record.
+ */
+model Expense {
+  id                 String            @id @default(cuid())
+  companyId          String
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId         String
+  property           Property          @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId             String?
+  unit               Unit?             @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  categoryId         String
+  category           ExpenseCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  recurringExpenseId String?
+  recurringExpense   RecurringExpense? @relation(fields: [recurringExpenseId], references: [id], onDelete: Restrict)
+  incurredOn         DateTime          @db.Date
+  amountCents        Int
+  vendor             String?
+  description        String?
+  notes              String?
+  reference          String?
+  status             ExpenseStatus     @default(active)
+  createdById        String?
+  voidedAt           DateTime?
+  voidedById         String?
+  voidReason         String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  documents          Document[]
+
+  @@unique([recurringExpenseId, incurredOn])
+  @@index([companyId, incurredOn])
+  @@index([propertyId, incurredOn])
+  @@index([categoryId])
+}
+
+enum RecurrenceUnit {
+  week
+  month
+  year
+}
+
+/** A bill that repeats (insurance, lawn care). The daily job records each due date once. */
+model RecurringExpense {
+  id            String          @id @default(cuid())
+  companyId     String
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId    String
+  property      Property        @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId        String?
+  unit          Unit?           @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  categoryId    String
+  category      ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  amountCents   Int
+  vendor        String?
+  description   String?
+  everyCount    Int             @default(1)
+  everyUnit     RecurrenceUnit  @default(month)
+  startDate     DateTime        @db.Date
+  endDate       DateTime?       @db.Date
+  nextDueOn     DateTime?       @db.Date
+  occurrences   Int             @default(0)
+  pausedAt      DateTime?
+  createdById   String?
+  deletedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  expenses      Expense[]
+
+  @@index([companyId, nextDueOn])
+  @@index([propertyId])
 }

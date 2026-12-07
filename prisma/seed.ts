@@ -21,6 +21,7 @@ async function main() {
     await seedLongTerm(existing.id);
     await seedPayments(existing.id);
     await seedMaintenance(existing.id);
+    await seedExpenses(existing.id);
     return;
   }
   const password = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
@@ -157,6 +158,7 @@ async function main() {
   await seedLongTerm(company.id);
   await seedPayments(company.id);
   await seedMaintenance(company.id);
+  await seedExpenses(company.id);
 
   console.info(
     `seed: created company, 4 properties (3 long-term + 3 short-term units) and 5 users.\n` +
@@ -359,3 +361,25 @@ main()
     await db.$disconnect();
     process.exit(1);
   });
+
+/** Demo expenses: categories, two one-off costs and a monthly insurance bill (recorded by the expenses job). */
+async function seedExpenses(companyId: string) {
+  if (await db.expenseCategory.findFirst({ where: { companyId } })) return;
+  const { DEFAULT_CATEGORIES } = await import("../src/lib/expenses/recurrence");
+  await db.expenseCategory.createMany({ data: DEFAULT_CATEGORIES.map((c, i) => ({ companyId, name: c.name, scheduleELine: c.line, sortOrder: i })) });
+  const cat = async (name: string) => (await db.expenseCategory.findFirstOrThrow({ where: { companyId, name } })).id;
+  const property = await db.property.findFirst({ where: { companyId, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true } });
+  if (!property) return;
+  const today = todayIn("America/New_York");
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86_400_000);
+  await db.expense.createMany({
+    data: [
+      { companyId, propertyId: property.id, categoryId: await cat("Repairs"), incurredOn: day(9), amountCents: 18_500, vendor: "Ridge Plumbing", description: "Kitchen faucet cartridge" },
+      { companyId, propertyId: property.id, categoryId: await cat("Supplies"), incurredOn: day(3), amountCents: 4_237, vendor: "Hardware store", description: "Smoke detector batteries" },
+    ],
+  });
+  const first = `${today.slice(0, 7)}-01`;
+  await db.recurringExpense.create({
+    data: { companyId, propertyId: property.id, categoryId: await cat("Insurance"), amountCents: 9_800, vendor: "Landlord insurance", description: "Monthly premium", everyCount: 1, everyUnit: "month", startDate: new Date(`${first}T00:00:00Z`), nextDueOn: new Date(`${first}T00:00:00Z`) },
+  });
+}

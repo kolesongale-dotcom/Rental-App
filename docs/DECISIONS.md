@@ -170,3 +170,25 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - PDFs and images open in the browser inside a sandbox; Word files download.
 - Deleting a document removes the file's bytes. The record and audit entry stay, so who uploaded and deleted what is still known.
 - **Share with tenant:** only tenant and lease documents can be shared. The tenant portal (coming) shows only shared documents.
+
+## Phase 2: expenses (2026-12-08)
+
+**D-055 · Expense categories follow IRS Schedule E.**
+- OpenKOS ships 8 generic categories (maintenance, utilities, repairs and so on).
+- Ours are preset per company to the Schedule E (Form 1040) expense lines: Advertising (5) … Utilities (17), plus Other (19). Each category stores its line, so year-end totals map straight onto a U.S. landlord's return.
+- Categories can be added, renamed or turned off, never deleted (old expenses keep theirs). Managing them needs Edit expenses.
+
+**D-056 · Expenses are money rows: what was spent, when and where never changes.**
+- OpenKOS lets staff edit an expense's amount and date.
+- Ours follow the brief's append-only rule. Once recorded, the amount, date and property are fixed (a DB trigger also refuses changes and deletes). To fix one, void it with a reason and record it again. Category, unit, vendor, notes and receipts can still be edited.
+- Voided expenses stay listed (struck through) and are left out of every total.
+- An expense date can't be in the future; planned costs belong in recurring bills.
+- Receipts are documents owned by the expense (D-053, D-054). They appear on the property's Documents tab and use the same access-checked downloads.
+
+**D-057 · Recurring bills.**
+- Every N weeks, months or years, with an optional last date. Dates are counted from the first date, so a bill on the 31st lands on Feb 28 and is back on Mar 31 (OpenKOS does the same).
+- The `expenses` job runs hourly and records each due date once, using each company's own date. A unique key on (bill, date) makes repeats harmless, and a row lock keeps two runners apart. One run catches up at most 120 dates.
+- Adding a bill whose first date is today or earlier records those dates right away.
+- Editing a bill changes only dates not yet recorded.
+- **Pause and resume:** pause stops new dates. Resume skips the dates missed while paused, so pausing over the winter doesn't record winter lawn care on resume. OpenKOS resumes from the stored next date, which would record them.
+- End stops the bill for good; the expenses it already recorded stay.

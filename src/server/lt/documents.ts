@@ -17,7 +17,7 @@ import { paginate, tableParams } from "../table";
  * View tenants, uploading or deleting needs Edit tenants, and so on.
  */
 
-export const OWNER_KINDS = ["tenant", "lease", "property", "ticket"] as const;
+export const OWNER_KINDS = ["tenant", "lease", "property", "ticket", "expense"] as const;
 export type OwnerKind = (typeof OWNER_KINDS)[number];
 
 const PERMS: Record<OwnerKind, { view: string; edit: string }> = {
@@ -25,6 +25,7 @@ const PERMS: Record<OwnerKind, { view: string; edit: string }> = {
   lease: { view: "leases.view", edit: "leases.update" },
   property: { view: "properties.view", edit: "properties.update" },
   ticket: { view: "maintenance.view", edit: "maintenance.update" },
+  expense: { view: "expenses.view", edit: "expenses.update" },
 };
 
 export const DOCUMENT_TYPES = [
@@ -39,12 +40,12 @@ export const DOCUMENT_TYPES = [
   "other",
 ] as const satisfies readonly DocumentType[];
 
-type Owner = { kind: OwnerKind; id: string; propertyId: string | null; tenantId: string | null; leaseId: string | null; ticketId: string | null };
+type Owner = { kind: OwnerKind; id: string; propertyId: string | null; tenantId: string | null; leaseId: string | null; ticketId: string | null; expenseId: string | null };
 
 /** Look the owner up through the property scope (404 when out of scope). */
 async function resolveOwner(ctx: StaffContext, kind: OwnerKind, id: string): Promise<Owner> {
   const sdb = scopedDb(ctx);
-  const base = { kind, id, tenantId: null, leaseId: null, ticketId: null };
+  const base = { kind, id, tenantId: null, leaseId: null, ticketId: null, expenseId: null };
   if (kind === "tenant") {
     const t = await sdb.tenant.findFirst({ where: { id }, select: { id: true } });
     if (!t) throw new NotFoundError();
@@ -60,13 +61,19 @@ async function resolveOwner(ctx: StaffContext, kind: OwnerKind, id: string): Pro
     if (!t) throw new NotFoundError();
     return { ...base, propertyId: t.propertyId, ticketId: id };
   }
+  if (kind === "expense") {
+    const e = await sdb.expense.findFirst({ where: { id }, select: { propertyId: true } });
+    if (!e) throw new NotFoundError();
+    return { ...base, propertyId: e.propertyId, expenseId: id };
+  }
   const p = await sdb.property.findFirst({ where: { id, deletedAt: null }, select: { id: true } });
   if (!p) throw new NotFoundError();
   return { ...base, propertyId: id };
 }
 
-const ownerKindOf = (d: { tenantId: string | null; leaseId: string | null; ticketId: string | null }): OwnerKind =>
-  d.tenantId ? "tenant" : d.leaseId ? "lease" : d.ticketId ? "ticket" : "property";
+type OwnerCols = { tenantId: string | null; leaseId: string | null; ticketId: string | null; expenseId: string | null };
+const ownerKindOf = (d: OwnerCols): OwnerKind =>
+  d.tenantId ? "tenant" : d.leaseId ? "lease" : d.ticketId ? "ticket" : d.expenseId ? "expense" : "property";
 
 // ───────────────────────── Upload / change / delete ─────────────────────────
 
@@ -104,6 +111,7 @@ export async function uploadDocument(ctx: StaffContext, form: FormData, ip?: str
       tenantId: owner.tenantId,
       leaseId: owner.leaseId,
       ticketId: owner.ticketId,
+      expenseId: owner.expenseId,
       fileId: file.id,
       type: d.type,
       title: d.title ?? up.name,
@@ -129,7 +137,7 @@ export async function uploadDocument(ctx: StaffContext, form: FormData, ip?: str
 async function editableDocument(ctx: StaffContext, id: string) {
   const d = await scopedDb(ctx).document.findFirst({
     where: { id, deletedAt: null },
-    select: { id: true, propertyId: true, tenantId: true, leaseId: true, ticketId: true, title: true, fileId: true, file: { select: { storageKey: true } } },
+    select: { id: true, propertyId: true, tenantId: true, leaseId: true, ticketId: true, expenseId: true, title: true, fileId: true, file: { select: { storageKey: true } } },
   });
   if (!d) throw new NotFoundError();
   authorize(ctx, PERMS[ownerKindOf(d)].edit, d.propertyId ? { propertyId: d.propertyId } : undefined);
@@ -166,6 +174,7 @@ const docInclude = {
   tenant: { select: { id: true, firstName: true, lastName: true } },
   lease: { select: { id: true, reference: true } },
   ticket: { select: { id: true, reference: true } },
+  expense: { select: { id: true, vendor: true, incurredOn: true } },
 } satisfies Prisma.DocumentInclude;
 
 function toDocumentRow(d: Prisma.DocumentGetPayload<{ include: typeof docInclude }>, names: Map<string, string>) {
@@ -181,7 +190,9 @@ function toDocumentRow(d: Prisma.DocumentGetPayload<{ include: typeof docInclude
         ? `Lease ${d.lease.reference}`
         : d.ticket
           ? `Ticket ${d.ticket.reference}`
-          : "Property",
+          : d.expense
+            ? `Expense${d.expense.vendor ? ` · ${d.expense.vendor}` : ""}`
+            : "Property",
     fileId: d.file.id,
     fileName: d.file.originalName,
     mimeType: d.file.mimeType,
@@ -205,10 +216,18 @@ export async function documentTable(ctx: StaffContext, kind: OwnerKind, ownerId:
   if (kind === "property") and.push({ propertyId: ownerId });
   else if (kind === "tenant") and.push({ OR: [{ tenantId: ownerId }, { lease: { tenants: { some: { tenantId: ownerId } } } }] });
   else if (kind === "lease") and.push({ leaseId: ownerId });
-  else and.push({ ticketId: ownerId });
+  else if (kind === "ticket") and.push({ ticketId: ownerId });
+  else and.push({ expenseId: ownerId });
   // Linked documents are listed only when the user may see their owner too.
   const hidden = (Object.keys(PERMS) as OwnerKind[]).filter((k) => k !== kind && !can(ctx, PERMS[k].view));
-  for (const k of hidden) and.push({ NOT: k === "tenant" ? { tenantId: { not: null } } : k === "lease" ? { leaseId: { not: null } } : k === "ticket" ? { ticketId: { not: null } } : { tenantId: null, leaseId: null, ticketId: null } });
+  const notOwnedBy: Record<OwnerKind, Prisma.DocumentWhereInput> = {
+    tenant: { tenantId: { not: null } },
+    lease: { leaseId: { not: null } },
+    ticket: { ticketId: { not: null } },
+    expense: { expenseId: { not: null } },
+    property: { tenantId: null, leaseId: null, ticketId: null, expenseId: null },
+  };
+  for (const k of hidden) and.push({ NOT: notOwnedBy[k] });
   const types = (raw.type ?? "").split(",").filter((t): t is DocumentType => (DOCUMENT_TYPES as readonly string[]).includes(t));
   if (types.length) and.push({ type: { in: types } });
   if (p.search) and.push({ OR: [{ title: { contains: p.search, mode: "insensitive" } }, { file: { originalName: { contains: p.search, mode: "insensitive" } } }] });
@@ -242,7 +261,7 @@ export async function documentTable(ctx: StaffContext, kind: OwnerKind, ownerId:
 export async function fileForStaff(ctx: StaffContext, fileId: string) {
   const doc = await scopedDb(ctx).document.findFirst({
     where: { fileId, deletedAt: null },
-    select: { tenantId: true, leaseId: true, ticketId: true, file: { select: { storageKey: true, mimeType: true, originalName: true } } },
+    select: { tenantId: true, leaseId: true, ticketId: true, expenseId: true, file: { select: { storageKey: true, mimeType: true, originalName: true } } },
   });
   if (!doc || !can(ctx, PERMS[ownerKindOf(doc)].view)) throw new NotFoundError();
   const bytes = await storage().get(doc.file.storageKey);
