@@ -47,6 +47,8 @@ model Company {
   counters    Counter[]
   payments    Payment[]
   tickets     MaintenanceTicket[]
+  files       StoredFile[]
+  documents   Document[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -239,6 +241,7 @@ model Property {
   invoices Invoice[]
   payments  Payment[]
   tickets   MaintenanceTicket[]
+  documents Document[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -337,6 +340,7 @@ model Tenant {
   primaryLeases Lease[]       @relation("PrimaryTenant")
   payments      Payment[]
   tickets       MaintenanceTicket[]
+  documents     Document[]
 
   @@index([companyId, lastName])
 }
@@ -387,6 +391,7 @@ model Lease {
   payments          Payment[]
   reminders         ReminderLog[]
   tickets           MaintenanceTicket[]
+  documents         Document[]
   depositSettlement DepositSettlement?
 
   @@unique([companyId, reference])
@@ -749,6 +754,7 @@ model MaintenanceTicket {
   resolvedAt         DateTime?
   cancelledAt        DateTime?
   deletedAt          DateTime?
+  documents          Document[]
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -756,4 +762,69 @@ model MaintenanceTicket {
   @@index([companyId, status])
   @@index([propertyId])
   @@index([unitId])
+}
+
+// ───────────────────────── Files and documents (Phase 2) ─────────────────────────
+
+/** An uploaded file's bytes live in storage (local disk or S3) under storageKey; never public. */
+model StoredFile {
+  id                 String     @id @default(cuid())
+  companyId          String
+  company            Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  storageKey         String     @unique
+  originalName       String
+  mimeType           String
+  sizeBytes          Int
+  sha256             String
+  uploadedById       String?
+  uploadedByTenantId String?
+  createdAt          DateTime   @default(now())
+  documents          Document[]
+
+  @@index([companyId])
+}
+
+enum DocumentType {
+  lease_agreement
+  addendum
+  id_document
+  insurance
+  notice
+  inspection
+  receipt
+  photo
+  other
+}
+
+/**
+ * A file attached to a tenant, lease, property or maintenance ticket
+ * (OpenKOS tenant documents + media, Apache-2.0). propertyId is set from the
+ * owner so property scoping works; a tenant with no lease has none.
+ */
+model Document {
+  id               String             @id @default(cuid())
+  companyId        String
+  company          Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId       String?
+  property         Property?          @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  tenantId         String?
+  tenant           Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  leaseId          String?
+  lease            Lease?             @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  ticketId         String?
+  ticket           MaintenanceTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  fileId           String
+  file             StoredFile         @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  type             DocumentType       @default(other)
+  title            String
+  sharedWithTenant Boolean            @default(false)
+  uploadedById     String?
+  deletedAt        DateTime?
+  createdAt        DateTime           @default(now())
+
+  @@index([companyId, deletedAt])
+  @@index([propertyId])
+  @@index([tenantId])
+  @@index([leaseId])
+  @@index([ticketId])
 }

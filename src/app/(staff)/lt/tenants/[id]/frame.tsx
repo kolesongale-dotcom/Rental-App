@@ -16,7 +16,7 @@ export async function loadTenantFrame(ctx: StaffContext, id: string) {
 }
 
 // Adapted from OpenKOS (Apache-2.0): tenant workspace (Overview, Leases; Documents come later).
-export function TenantFrame({ ctx, data, active, children }: { ctx: StaffContext; data: Awaited<ReturnType<typeof loadTenantFrame>>; active: "overview" | "leases"; children: ReactNode }) {
+export function TenantFrame({ ctx, data, active, children }: { ctx: StaffContext; data: Awaited<ReturnType<typeof loadTenantFrame>>; active: "overview" | "leases" | "documents"; children: ReactNode }) {
   const { tenant, deps } = data;
   const base = `/lt/tenants/${tenant.id}`;
   return (
@@ -42,6 +42,7 @@ export function TenantFrame({ ctx, data, active, children }: { ctx: StaffContext
           tabs={[
             { key: "overview", label: "Overview", href: base },
             ...(can(ctx, "leases.view") ? [{ key: "leases", label: "Leases", href: `${base}/leases` }] : []),
+            { key: "documents", label: "Documents", href: `${base}/documents` },
           ]}
         />
         {children}

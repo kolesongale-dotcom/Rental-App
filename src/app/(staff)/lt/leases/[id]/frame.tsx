@@ -38,7 +38,7 @@ export function LeaseFrame({
   children,
 }: {
   data: Awaited<ReturnType<typeof loadLeaseFrame>>;
-  active: "overview" | "invoices" | "payments";
+  active: "overview" | "invoices" | "payments" | "documents";
   crumbs?: Crumb[];
   children: ReactNode;
 }) {
@@ -66,6 +66,7 @@ export function LeaseFrame({
             { key: "overview", label: "Overview", href: base },
             { key: "invoices", label: "Invoices", href: `${base}/invoices` },
             ...(showPayments ? [{ key: "payments", label: "Payments", href: `${base}/payments` }] : []),
+            { key: "documents", label: "Documents", href: `${base}/documents` },
           ]}
         />
         {children}

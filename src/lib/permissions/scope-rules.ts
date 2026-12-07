@@ -19,23 +19,31 @@ const unitScope = (ctx: Ctx): Where =>
     ? { property: { companyId: ctx.companyId } }
     : { property: { companyId: ctx.companyId }, propertyId: { in: ids(ctx) } };
 
+/**
+ * Tenants belong to the company. A user limited to some properties sees
+ * tenants with a lease in one of them, plus tenants with no lease at all
+ * (new people not yet placed). Tenants whose leases are all elsewhere are hidden.
+ */
+const tenantScope = (ctx: Ctx): Where =>
+  ctx.propertyScope.all
+    ? { companyId: ctx.companyId }
+    : {
+        companyId: ctx.companyId,
+        OR: [{ leaseLinks: { some: { lease: byProperty(ctx) } } }, { leaseLinks: { none: {} } }],
+      };
+
+/** Documents carry their owner's property; a tenant-only document follows the tenant's visibility. */
+const documentScope = (ctx: Ctx): Where =>
+  ctx.propertyScope.all
+    ? { companyId: ctx.companyId }
+    : { companyId: ctx.companyId, OR: [{ propertyId: { in: ids(ctx) } }, { propertyId: null, tenant: tenantScope(ctx) }] };
+
 export const PROPERTY_SCOPED_MODELS = {
   Property: (ctx: Ctx): Where =>
     ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, id: { in: ids(ctx) } },
   Unit: unitScope,
   UnitRate: (ctx: Ctx): Where => ({ unit: unitScope(ctx) }),
-  /**
-   * Tenants belong to the company. A user limited to some properties sees
-   * tenants with a lease in one of them, plus tenants with no lease at all
-   * (new people not yet placed). Tenants whose leases are all elsewhere are hidden.
-   */
-  Tenant: (ctx: Ctx): Where =>
-    ctx.propertyScope.all
-      ? { companyId: ctx.companyId }
-      : {
-          companyId: ctx.companyId,
-          OR: [{ leaseLinks: { some: { lease: byProperty(ctx) } } }, { leaseLinks: { none: {} } }],
-        },
+  Tenant: tenantScope,
   Lease: byProperty,
   LeaseTenant: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
   Occupant: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
@@ -48,6 +56,8 @@ export const PROPERTY_SCOPED_MODELS = {
   PaymentAllocation: (ctx: Ctx): Where => ({ payment: byProperty(ctx) }),
   ReminderLog: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
   MaintenanceTicket: byProperty,
+  Document: documentScope,
+  StoredFile: (ctx: Ctx): Where => (ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, documents: { some: documentScope(ctx) } }),
 } as const;
 
 export type ScopedModel = keyof typeof PROPERTY_SCOPED_MODELS;
@@ -77,10 +87,12 @@ export const CREATE_RULES: Record<ScopedModel, "all-properties" | "company" | "p
   PaymentAllocation: "parent",
   ReminderLog: "parent",
   MaintenanceTicket: "property",
+  Document: "company",
+  StoredFile: "company",
 };
 
 /** Models with a companyId column that creates must set to the caller's company. */
-export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket"]);
+export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket", "Document", "StoredFile"]);
 
 /** Models that hold no property data, or are only touched by auth/admin code with its own checks. */
 export const GLOBAL_MODELS = [

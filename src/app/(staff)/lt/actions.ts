@@ -23,6 +23,7 @@ import { createLease, moveOutLease, renewLease, settleDeposit, updateLease } fro
 import { adjustInvoice, createManualInvoice, voidInvoice } from "@/server/lt/invoices";
 import { recordPayment, verifyPayment, voidPayment } from "@/server/lt/payments";
 import { sendInvoiceReminder, updateReminderSettings } from "@/server/lt/reminders";
+import { deleteDocument, updateDocument, uploadDocument } from "@/server/lt/documents";
 import { assignTicket, changeTicketStatus, createTicket, deleteTicket, updateTicket } from "@/server/lt/maintenance";
 
 /**
@@ -232,5 +233,25 @@ export async function assignTicketAction(ticketId: string, input: unknown) {
 export async function deleteTicketAction(ticketId: string) {
   return run("Ticket deleted.", async ({ ctx, ip }) => {
     await deleteTicket(ctx, id.parse(ticketId), ip);
+  });
+}
+
+// ── Documents ──
+export async function uploadDocumentAction(form: FormData) {
+  return run("Document uploaded.", async ({ ctx, ip }) => {
+    if (!(form instanceof FormData)) throw new Error("Bad request");
+    return (await uploadDocument(ctx, form, ip)).id;
+  });
+}
+
+export async function updateDocumentAction(documentId: string, input: unknown) {
+  return run("Document updated.", async ({ ctx, ip }) => {
+    await updateDocument(ctx, id.parse(documentId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function deleteDocumentAction(documentId: string) {
+  return run("Document deleted.", async ({ ctx, ip }) => {
+    await deleteDocument(ctx, id.parse(documentId), ip);
   });
 }

@@ -154,3 +154,19 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-051 · Blocking a unit doesn't move the tenant.** OpenKOS's "Block unit" can also move the tenants to another unit and move them back later. We already have Move to Another Unit on the lease (D-037), so blocking only marks the unit Maintenance. The lease and rent carry on. When the last blocking ticket on the unit is resolved, cancelled or deleted, the unit goes back to Occupied or Available. "Keep under Maintenance" overrides that.
 
 **D-052 · Repair cost on a ticket is a note.** The cost recorded on a ticket is for reference. Money spent is recorded under Expenses (next). Photos on tickets come with file uploads (documents step).
+
+## Phase 2: documents and file uploads (2026-12-08)
+
+**D-053 · Documents attach to a tenant, lease, property or maintenance ticket.**
+- OpenKOS has tenant documents only; its lease and property Documents tabs say "coming soon". Ours work on all four, plus photos on tickets.
+- A property's tab also lists the documents of its leases and tickets. A tenant's tab also lists their leases' documents.
+- Types: lease agreement, addendum, ID document, insurance, notice, inspection, receipt, photo, other.
+- **Who can do what follows the owner record** (OpenKOS): you can see a lease's documents if you can view leases and that property, and upload or delete them if you can edit leases. No separate document permissions.
+
+**D-054 · File safety.**
+- PDF, JPG, PNG and Word only, up to 10 MB (OpenKOS limits). The type is decided from the file's content, not its name or the browser's claim.
+- Files are stored under random names in private storage (local disk in dev, S3-compatible in production).
+- They are served only through `/api/files/[id]`, which checks that you can see a live document holding the file. Otherwise it answers 404 (401 when signed out).
+- PDFs and images open in the browser inside a sandbox; Word files download.
+- Deleting a document removes the file's bytes. The record and audit entry stay, so who uploaded and deleted what is still known.
+- **Share with tenant:** only tenant and lease documents can be shared. The tenant portal (coming) shows only shared documents.

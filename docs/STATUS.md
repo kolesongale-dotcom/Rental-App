@@ -1,6 +1,10 @@
 # Status
 
-## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance. Next: documents, expenses, dashboard and reports, tenant portal.
+## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance, documents. Next: expenses, dashboard and reports, tenant portal.
+
+### Phase 2: documents (2026-12-08)
+- Documents tab on tenants, leases and properties; Photos and files on maintenance tickets: upload sheet (type, name, share with tenant), open, download, edit, delete. Access-checked downloads at `/api/files/[id]`. (`src/server/files.ts`, `src/server/lt/documents.ts`, `src/components/lt/documents-panel.tsx`, `src/app/api/files/[id]/route.ts`, migration `20261208020000_documents`; server-action upload limit 11 MB in `next.config.ts`.)
+- Tests: `tests/integration/documents.test.ts` (type checked from content, fake/empty/oversized files refused, lists per owner, download headers, property and ticket documents can't be shared, manager A gets 404 for Property B files by service and by URL, signed-out 401, delete removes the stored bytes). `npm test`: 136 passed. `tests/e2e/documents.spec.ts`: upload a PDF to a lease, open it, delete it (then 404).
 
 ### Phase 2: maintenance (2026-12-08)
 - Tickets list (open by default; filters: status, priority, assigned to me / unassigned, property; totals), New Ticket sheet (property, unit or common area, block unit), ticket page (Start, Resolve with notes and cost, Cancel, Assign, Edit, Delete). Nav: Long-Term → Maintenance. (`src/server/lt/maintenance.ts`, `src/app/(staff)/lt/maintenance/`, `src/components/lt/maintenance-sheets.tsx`, `tickets-table.tsx`, migration `20261208010000_maintenance`.)
@@ -86,7 +90,6 @@
 ### Known gaps (planned)
 - Notifications bell is a placeholder ("You're all caught up"); staff notifications (e.g. a tenant reported a payment) come with the tenant portal.
 - Property switcher lists every accessible property; filtering it by the current module's unit type comes with the Phase 2/3 list pages that use it.
-- `/api/files/[id]` (access-checked downloads) arrives with the first uploads (Phase 2).
 - Company settings and Exports pages: Phase 4 (launcher text already lists them).
 
 ### Still open (not blocking)

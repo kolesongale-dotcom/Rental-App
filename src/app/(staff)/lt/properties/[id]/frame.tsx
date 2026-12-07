@@ -23,7 +23,7 @@ export function PropertyFrame({
 }: {
   ctx: StaffContext;
   data: Awaited<ReturnType<typeof loadPropertyFrame>>;
-  active: "overview" | "units" | "leases";
+  active: "overview" | "units" | "leases" | "documents";
   crumbs?: Crumb[];
   children: ReactNode;
 }) {
@@ -64,6 +64,7 @@ export function PropertyFrame({
             { key: "overview", label: "Overview", href: base },
             ...(can(ctx, "units.view") ? [{ key: "units", label: "Units", href: `${base}/units` }] : []),
             ...(can(ctx, "leases.view") ? [{ key: "leases", label: "Leases", href: `${base}/leases` }] : []),
+            { key: "documents", label: "Documents", href: `${base}/documents` },
           ]}
         />
         {children}
