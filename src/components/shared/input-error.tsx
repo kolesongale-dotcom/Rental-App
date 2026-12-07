@@ -1,0 +1,11 @@
+import type { HTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
+
+// Adapted from OpenKOS (Apache-2.0).
+export function InputError({ message, className, ...props }: HTMLAttributes<HTMLParagraphElement> & { message?: string }) {
+  return message ? (
+    <p role="alert" {...props} className={cn("text-sm text-red-600 dark:text-red-400", className)}>
+      {message}
+    </p>
+  ) : null;
+}

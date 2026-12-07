@@ -1,0 +1,52 @@
+import {
+  Building2,
+  CalendarCheck,
+  LayoutGrid,
+  ScrollText,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+export type NavItem = { title: string; href: string; icon: LucideIcon; permission?: string; exact?: boolean };
+export type NavSection = { title: string; items: NavItem[] };
+export type ModuleKey = "lt" | "st" | "admin";
+
+/**
+ * Sidebar navigation per module. Only screens that exist are listed; later
+ * phases add theirs (Properties, Leases, Tenants, ... per docs/inventory/screens.md).
+ */
+export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> = {
+  lt: {
+    title: "Long-Term Rentals",
+    sections: [
+      { title: "OVERVIEW", items: [{ title: "Dashboard", href: "/lt", icon: LayoutGrid, exact: true }] },
+      {
+        title: "PORTFOLIO",
+        items: [{ title: "Properties", href: "/lt/properties", icon: Building2, permission: "properties.view" }],
+      },
+    ],
+  },
+  st: {
+    title: "Short-Term Rentals",
+    sections: [
+      { title: "Platform", items: [{ title: "Today", href: "/st", icon: CalendarCheck, exact: true }] },
+    ],
+  },
+  admin: {
+    title: "Admin",
+    sections: [
+      {
+        title: "ADMINISTRATION",
+        items: [
+          { title: "Users", href: "/admin/users", icon: Users, permission: "users.view" },
+          { title: "Roles & Permissions", href: "/admin/roles", icon: ShieldCheck, permission: "roles.manage" },
+        ],
+      },
+      {
+        title: "SETTINGS",
+        items: [{ title: "Audit log", href: "/admin/audit-log", icon: ScrollText, permission: "audit.view" }],
+      },
+    ],
+  },
+};
