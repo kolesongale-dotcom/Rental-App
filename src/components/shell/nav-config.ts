@@ -2,6 +2,9 @@ import {
   Banknote,
   Building2,
   CalendarCheck,
+  CalendarDays,
+  CircleDollarSign,
+  Home,
   FileText,
   LayoutGrid,
   Receipt,
@@ -52,6 +55,14 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
     title: "Short-Term Rentals",
     sections: [
       { title: "Platform", items: [{ title: "Today", href: "/st", icon: CalendarCheck, exact: true }] },
+      {
+        title: "Stays",
+        items: [
+          { title: "Calendar", href: "/st/calendar", icon: CalendarDays, permission: "calendar.view" },
+          { title: "Listings", href: "/st/listings", icon: Home, permission: "listings.view" },
+          { title: "Rates", href: "/st/rates", icon: CircleDollarSign, permission: "rates.view" },
+        ],
+      },
     ],
   },
   admin: {

@@ -1,0 +1,122 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getStaffContext } from "@/lib/auth/session";
+import { UnauthenticatedError } from "@/lib/permissions/context";
+import { requestMeta } from "@/lib/request";
+import type { Quote } from "@/lib/stays/pricing";
+import { toFormState } from "@/server/action-result";
+import type { FormState } from "@/server/validation";
+import { checkPrice, createListing, deleteFee, deleteTax, saveFee, saveTax, setListingStatus, updateListing } from "@/server/st/listings";
+import { createRatePlan, deleteSeason, savePolicy, saveSeason, setRatePlanStatus, updateRatePlan } from "@/server/st/rates";
+import { createBlock, releaseBlock } from "@/server/st/calendar";
+
+/**
+ * Short-term module server actions. Each checks the session and ids here; the services
+ * validate input with zod, check the permission and property scope, and audit.
+ */
+
+const id = z.string().min(1).max(50);
+const plain = z.record(z.string(), z.unknown());
+
+async function session() {
+  const ctx = await getStaffContext();
+  if (!ctx) throw new UnauthenticatedError();
+  const { ip } = await requestMeta();
+  return { ctx, ip };
+}
+
+async function run(message: string, fn: (s: Awaited<ReturnType<typeof session>>) => Promise<string | void>): Promise<FormState> {
+  try {
+    const s = await session();
+    const newId = await fn(s);
+    revalidatePath("/st", "layout");
+    return { ok: true, message, values: newId ? { id: newId } : undefined };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+const nullableId = id.nullable();
+
+// ── Listings ──
+export async function saveListingAction(listingId: string | null, input: unknown) {
+  return run(listingId ? "Listing saved." : "Listing created.", async ({ ctx, ip }) => {
+    const lid = nullableId.parse(listingId);
+    const data = plain.parse(input) as never;
+    if (lid) {
+      await updateListing(ctx, lid, data, ip);
+      return lid;
+    }
+    return (await createListing(ctx, data, ip)).id;
+  });
+}
+
+const statusMessages = { publish: "Listing published.", pause: "Listing paused.", unpublish: "Listing moved back to draft.", archive: "Listing archived." } as const;
+export async function listingStatusAction(listingId: string, op: keyof typeof statusMessages) {
+  const o = z.enum(["publish", "pause", "unpublish", "archive"]).parse(op);
+  return run(statusMessages[o], ({ ctx, ip }) => setListingStatus(ctx, id.parse(listingId), { op: o }, ip));
+}
+
+export async function saveFeeAction(listingId: string, feeId: string | null, input: unknown) {
+  return run(feeId ? "Fee saved." : "Fee added.", ({ ctx, ip }) => saveFee(ctx, id.parse(listingId), nullableId.parse(feeId), plain.parse(input) as never, ip));
+}
+export async function deleteFeeAction(listingId: string, feeId: string) {
+  return run("Fee removed.", ({ ctx, ip }) => deleteFee(ctx, id.parse(listingId), id.parse(feeId), ip));
+}
+export async function saveTaxAction(listingId: string, taxId: string | null, input: unknown) {
+  return run(taxId ? "Tax saved." : "Tax added.", ({ ctx, ip }) => saveTax(ctx, id.parse(listingId), nullableId.parse(taxId), plain.parse(input) as never, ip));
+}
+export async function deleteTaxAction(listingId: string, taxId: string) {
+  return run("Tax removed.", ({ ctx, ip }) => deleteTax(ctx, id.parse(listingId), id.parse(taxId), ip));
+}
+
+/** Price check on the listing page: returns the quote, or form errors. */
+export async function checkPriceAction(listingId: string, input: unknown): Promise<FormState & { quote?: Quote }> {
+  try {
+    const { ctx } = await session();
+    const quote = await checkPrice(ctx, id.parse(listingId), plain.parse(input) as never);
+    return { ok: true, quote };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+// ── Rates ──
+export async function savePolicyAction(policyId: string | null, input: unknown) {
+  return run(policyId ? "Policy saved." : "Policy added.", ({ ctx, ip }) => savePolicy(ctx, nullableId.parse(policyId), plain.parse(input) as never, ip));
+}
+
+export async function saveRatePlanAction(planId: string | null, input: unknown) {
+  return run(planId ? "Rate plan saved." : "Rate plan created.", async ({ ctx, ip }) => {
+    const pid = nullableId.parse(planId);
+    const data = plain.parse(input) as never;
+    if (pid) {
+      await updateRatePlan(ctx, pid, data, ip);
+      return pid;
+    }
+    return (await createRatePlan(ctx, data, ip)).id;
+  });
+}
+
+const planOps = { activate: "Rate plan turned on.", deactivate: "Rate plan turned off.", make_default: "Now the default plan." } as const;
+export async function ratePlanStatusAction(planId: string, op: keyof typeof planOps) {
+  const o = z.enum(["activate", "deactivate", "make_default"]).parse(op);
+  return run(planOps[o], ({ ctx, ip }) => setRatePlanStatus(ctx, id.parse(planId), { op: o }, ip));
+}
+
+export async function saveSeasonAction(planId: string, seasonId: string | null, input: unknown) {
+  return run(seasonId ? "Season saved." : "Season added.", ({ ctx, ip }) => saveSeason(ctx, id.parse(planId), nullableId.parse(seasonId), plain.parse(input) as never, ip));
+}
+export async function deleteSeasonAction(planId: string, seasonId: string) {
+  return run("Season removed.", ({ ctx, ip }) => deleteSeason(ctx, id.parse(planId), id.parse(seasonId), ip));
+}
+
+// ── Calendar ──
+export async function createBlockAction(input: unknown) {
+  return run("Nights blocked.", async ({ ctx, ip }) => (await createBlock(ctx, plain.parse(input) as never, ip)).id);
+}
+export async function releaseBlockAction(blockId: string) {
+  return run("Nights released.", ({ ctx, ip }) => releaseBlock(ctx, id.parse(blockId), ip));
+}

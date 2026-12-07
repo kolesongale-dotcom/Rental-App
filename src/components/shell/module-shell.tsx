@@ -90,7 +90,7 @@ export function ModuleShell({
         </SidebarContent>
         {!inset && <SidebarRail />}
       </Sidebar>
-      <SidebarInset id="main" className="overflow-x-clip">
+      <SidebarInset id="main" className="min-w-0 overflow-x-clip">
         {children}
       </SidebarInset>
     </SidebarProvider>

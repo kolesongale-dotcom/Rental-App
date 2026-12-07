@@ -22,6 +22,7 @@ async function main() {
     await seedPayments(existing.id);
     await seedMaintenance(existing.id);
     await seedExpenses(existing.id);
+    await seedStays(existing.id);
     return;
   }
   const password = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
@@ -159,6 +160,7 @@ async function main() {
   await seedPayments(company.id);
   await seedMaintenance(company.id);
   await seedExpenses(company.id);
+  await seedStays(company.id);
 
   console.info(
     `seed: created company, 4 properties (3 long-term + 3 short-term units) and 5 users.\n` +
@@ -382,4 +384,46 @@ async function seedExpenses(companyId: string) {
   await db.recurringExpense.create({
     data: { companyId, propertyId: property.id, categoryId: await cat("Insurance"), amountCents: 9_800, vendor: "Landlord insurance", description: "Monthly premium", everyCount: 1, everyUnit: "month", startDate: new Date(`${first}T00:00:00Z`), nextDueOn: new Date(`${first}T00:00:00Z`) },
   });
+}
+
+/**
+ * Demo short-term setup: a cancellation policy, a listing on each short-term unit
+ * (the first by name published with a rate plan, a summer season and a cleaning fee; the
+ * others drafts) and one owner hold. Taxes stay off (D-023). Runs once: skipped
+ * when the company has any listing. All copy is made up.
+ */
+async function seedStays(companyId: string) {
+  if (await db.listing.findFirst({ where: { companyId } })) return;
+  const units = await db.unit.findMany({ where: { property: { companyId, deletedAt: null }, kind: "short_term", deletedAt: null }, orderBy: { name: "asc" }, include: { property: { select: { id: true, name: true } } } });
+  if (!units.length) return;
+  const policy = await db.cancellationPolicy.create({
+    data: { companyId, name: "Moderate", type: "moderate", summary: "Full refund up to 5 days before check-in.", fullTerms: "Cancel at least 5 days before check-in for a full refund. Later cancellations are not refunded, except for the security deposit.", freeCancelHours: 120 },
+  });
+  const today = todayIn("America/New_York");
+  const rules = ["No smoking", "No parties or events", "Quiet hours 10 p.m. to 8 a.m."];
+  const copy: Record<string, { title: string; subtitle: string; description: string; nightly: number; amenities: string[] }> = {
+    "Cottage 1": { title: "Bayside Cottage", subtitle: "Two bedrooms, a short walk to the beach", description: "A bright two-bedroom cottage with a screened porch, a full kitchen and outdoor shower. Beach chairs and towels are in the shed. Good for a couple or a small family.", nightly: 185_00, amenities: ["Wi-Fi", "Kitchen", "Screened porch", "Outdoor shower", "Free parking"] },
+    "Cottage 2": { title: "Dune Cottage", subtitle: "Three bedrooms with a fenced yard", description: "Three bedrooms, two baths and a fenced yard with a grill. Sleeps six. Bikes are available on request.", nightly: 245_00, amenities: ["Wi-Fi", "Kitchen", "Fenced yard", "Grill", "Washer and dryer"] },
+    Cabin: { title: "Ridge Road Cabin", subtitle: "Whole cabin in the woods", description: "A four-bedroom cabin on two wooded acres with a wood stove and a deck facing the ridge.", nightly: 320_00, amenities: ["Wi-Fi", "Wood stove", "Deck", "Kitchen"] },
+  };
+  const owner = await db.user.findFirst({ where: { memberships: { some: { companyId, role: { key: "owner" } } } }, select: { id: true } });
+  for (const [i, u] of units.entries()) {
+    const c = copy[u.name] ?? { title: u.name, subtitle: "", description: "", nightly: 150_00, amenities: ["Wi-Fi"] };
+    const live = i === 0;
+    const listing = await db.listing.create({
+      data: {
+        companyId, propertyId: u.propertyId, unitId: u.id, title: c.title, slug: c.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""),
+        subtitle: c.subtitle, description: c.description, status: live ? "published" : "draft", publishedAt: live ? new Date() : null, bookingMode: "instant",
+        baseNightlyCents: c.nightly, securityDepositCents: 250_00, minStay: 2, houseRules: rules, amenities: c.amenities,
+        paymentLinkUrl: live ? "https://pay.example.com/rentals" : null, cancellationPolicyId: live ? policy.id : null, isSample: true,
+      },
+    });
+    if (!live) continue;
+    const plan = await db.ratePlan.create({ data: { listingId: listing.id, name: "Standard", isDefault: true, baseNightlyCents: c.nightly, weeklyDiscountBps: 1000, monthlyDiscountBps: 2000 } });
+    const year = Number(today.slice(0, 4)) + (today.slice(5) > "09-01" ? 1 : 0);
+    await db.seasonalRate.create({ data: { ratePlanId: plan.id, name: "Summer", startDate: toDb(`${year}-06-15` as ISODate), endDate: toDb(`${year}-09-02` as ISODate), nightlyCents: c.nightly + 60_00, minStay: 3, priority: 10 } });
+    await db.fee.create({ data: { listingId: listing.id, name: "Cleaning fee", feeType: "cleaning", calc: "fixed", amountCents: 95_00 } });
+    const start = addDays(today, 10);
+    await db.calendarBlock.create({ data: { companyId, propertyId: u.propertyId, unitId: u.id, listingId: listing.id, startDate: toDb(start), endDate: toDb(addDays(start, 3)), reason: "owner_block", notes: "Family visit", createdById: owner?.id ?? null } });
+  }
 }

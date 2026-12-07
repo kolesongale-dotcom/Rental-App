@@ -1,6 +1,13 @@
 # Status
 
-## Current phase: 2 (Long-Term). Third stop reached: the tenant portal is done. Waiting for the owner before going on (open questions: D-028, D-047, D-049, and the D-060 proposals).
+## Current phase: 3 (Short-Term). First stop reached: listings, rates and the calendar with the no-overlap rule are done. Waiting for the owner before quotes, reservations and the guest side (open questions: D-028, D-047, D-049, and the D-060 proposals).
+
+### Phase 3, slice 1: listings, rates, calendar (2026-12-08)
+- Listings: list with stat tiles and Needs attention/Published/Unpublished views; new and edit pages; detail page with readiness, booking rules, rate plans, fees and taxes (add, edit, remove), upcoming holds, publish/pause/move to draft/archive, and a price check. Rates: rate plans list, new/edit/detail with seasons (add, edit, remove), turn on/off, make default; cancellation policies. Calendar: month grid per unit with stays and holds as bars (select one for details and Release), previous/next month, legend, occupancy; Block Nights form; upcoming holds with Release. Nav: Calendar, Listings, Rates. (`src/lib/stays/`, `src/server/st/`, `src/app/(staff)/st/`, `src/components/st/`, migration `20261208050000_st_listings_calendar`.)
+- Seed: a Moderate cancellation policy; a listing on each short-term unit (Ridge Road Cabin published with a Standard plan, a summer season and a cleaning fee; the cottages as drafts); one owner hold. Runs once, also on an existing demo database.
+- Fixed: at desktop width the calendar grid could push the whole page sideways; the content area now shrinks and the grid scrolls inside its own box.
+- Tests: `tests/unit/pricing.test.ts` (seasons, priorities, discounts, fees, taxes, stay limits) and `tests/integration/stays.test.ts` (listings, rates, price check, database checks, manager isolation; holds: overlap refused, back-to-back allowed, release; the database alone refuses overlaps; 20 simultaneous holds give one success; month view scope; view-only staff). `npm test`: 192 passed. `tests/e2e/stays.spec.ts`: edit a listing, check a price, add and remove a season, block nights, overlap refused, release; calendar at phone width with no sideways page scroll; Maple-only manager sees no short-term units. `npm run test:e2e`: 24 passed.
+- Next, after the owner's go-ahead: quotes and reservations, then the guest side (second stop).
 
 ### Phase 2: tenant portal (2026-12-08)
 - Staff: Tenant portal panel on the tenant page (status, last sign-in; Send Portal Invite, Resend, Turn Off Access); tenant proof shown on the payment page next to Confirm and Reject.

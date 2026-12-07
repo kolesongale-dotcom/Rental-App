@@ -222,3 +222,21 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - The home page shows what is due now (or the next payment when nothing is due yet), any reported payment still waiting for review, open repair requests and the number of documents.
 - **Not built (proposals for the owner):** online card/ACH payments inside the portal (today: the company's pay link, if set, plus "I Made a Payment"); notifying staff by email when a tenant reports a payment or opens a request (they show up in the Payments review filter and the open tickets list, and on the dashboard's Needs Attention).
 - Browser tests run one at a time (`workers: 1`) because they share and change one seeded dev database, and each run starts with fresh sign-in counters.
+
+## Phase 3: short-term, slice 1: listings, rates, calendar (2026-12-08)
+
+**D-061 · One current listing per short-term unit; prices come from the default rate plan, else the listing.**
+- A listing sells one short-term unit. A unit has at most one listing that is not archived (unique index `listing_one_per_unit`). To start over, archive the listing; it stays as history and can't be edited or booked.
+- Listings start as drafts. Publishing needs a nightly rate; other gaps (description, cancellation policy, payment link, house rules, capacity) show as readiness checks, and publishing with gaps asks first.
+- **Price used for a stay:** the default active rate plan; else the first active plan; else the listing's own nightly rate. A plan's minimum and maximum stay and cancellation policy, when set, replace the listing's.
+- Seasons give a date window either a fixed nightly price or a percentage up or down; where windows overlap, the higher priority wins. Weekly discount from 7 nights, monthly from 28 (never both). Fees: only the ones charged on every stay; pet fees only when pets come. Taxes apply to the nightly total plus taxable fees; taxes marked "included in prices" are shown but not added. Taxes are off until the owner adds them (D-023).
+- The app doesn't take payments: each listing has a payment link and a "pay within" time.
+- Short-term units can only be created by the seed for now; the property and unit forms make long-term units. A short-term properties page comes with a later slice.
+- Database checks back the forms: lower-case slug, one default plan per listing, discounts up to 90%, a season has exactly one of price or percentage, tax rates up to 50%.
+
+**D-062 · No double bookings: a database rule plus a row lock.**
+- Every held night is a `CalendarBlock` (reservation, quote hold, owner hold, preparation or maintenance) with dates as [first night, check-out), so back-to-back stays are allowed.
+- Postgres refuses two active blocks on one unit whose dates overlap: exclusion constraint `calendar_block_no_overlap` (`btree_gist`, `daterange(startDate, endDate, '[)')`, only where status is active). This holds whatever the app code does.
+- The app also locks the unit row (`SELECT … FOR UPDATE`) inside the transaction before checking, so the guest gets a clear message naming the overlapping dates. If the database refuses anyway (error 23P01), the guest sees "Those nights were just taken."
+- Tested: 20 simultaneous requests for the same nights give exactly one success, both through the app and with the lock skipped.
+- Released blocks stay as history (status released, who and when). Reservation and quote holds can only be freed by changing the reservation, not from the calendar.

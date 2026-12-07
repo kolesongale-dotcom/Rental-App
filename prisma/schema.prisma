@@ -53,6 +53,9 @@ model Company {
   expenses          Expense[]
   recurringExpenses RecurringExpense[]
   tenantAccounts    TenantAccount[]
+  listings             Listing[]
+  cancellationPolicies CancellationPolicy[]
+  calendarBlocks       CalendarBlock[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -248,6 +251,8 @@ model Property {
   documents Document[]
   expenses          Expense[]
   recurringExpenses RecurringExpense[]
+  listings          Listing[]
+  calendarBlocks    CalendarBlock[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -291,6 +296,8 @@ model Unit {
   tickets     MaintenanceTicket[]
   expenses          Expense[]
   recurringExpenses RecurringExpense[]
+  listings          Listing[]
+  calendarBlocks    CalendarBlock[]
   @@unique([propertyId, slug])
   @@index([propertyId])
 }
@@ -1008,4 +1015,238 @@ model TenantToken {
   createdAt DateTime        @default(now())
 
   @@index([accountId])
+}
+
+// ───────────────────────── Short-term: listings, rates, calendar ─────────────────────────
+// Adapted from Openfront Rental (MIT): Listing, RatePlan, SeasonalRate, FeeDefinition, TaxRule,
+// CancellationPolicy and CalendarBlock, re-modelled for one company and our Property/Unit tables.
+
+enum ListingStatus {
+  draft
+  published
+  paused
+  archived
+}
+
+enum BookingMode {
+  instant
+  request
+}
+
+/// The guest-facing page for one short-term unit (one live listing per unit, D-061).
+model Listing {
+  id                   String        @id @default(cuid())
+  companyId            String
+  company              Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId           String
+  property             Property      @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId               String
+  unit                 Unit          @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  title                String
+  slug                 String
+  subtitle             String?
+  description          String?
+  status               ListingStatus @default(draft)
+  bookingMode          BookingMode   @default(instant)
+  /// Base nightly rate; a default active rate plan, if any, replaces it.
+  baseNightlyCents     Int           @default(0)
+  securityDepositCents Int           @default(0)
+  minStay              Int           @default(1)
+  maxStay              Int?
+  advanceNoticeHours   Int           @default(24)
+  bookingWindowDays    Int           @default(365)
+  checkInTime          String        @default("16:00")
+  checkOutTime         String        @default("10:00")
+  houseRules           String[]      @default([])
+  amenities            String[]      @default([])
+  paymentLinkUrl       String?
+  paymentDueHours      Int           @default(48)
+  cancellationPolicyId String?
+  cancellationPolicy   CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id], onDelete: SetNull)
+  isSample             Boolean       @default(false)
+  publishedAt          DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+  deletedAt            DateTime?
+
+  ratePlans      RatePlan[]
+  fees           Fee[]
+  taxRules       TaxRule[]
+  calendarBlocks CalendarBlock[]
+
+  @@unique([companyId, slug])
+  @@index([companyId, status])
+  @@index([unitId])
+}
+
+enum RatePlanStatus {
+  active
+  inactive
+}
+
+model RatePlan {
+  id                   String         @id @default(cuid())
+  listingId            String
+  listing              Listing        @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  name                 String
+  status               RatePlanStatus @default(active)
+  isDefault            Boolean        @default(false)
+  baseNightlyCents     Int
+  /// Null: the listing's own rule applies.
+  minStay              Int?
+  maxStay              Int?
+  weeklyDiscountBps    Int            @default(0)
+  monthlyDiscountBps   Int            @default(0)
+  cancellationPolicyId String?
+  cancellationPolicy   CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id], onDelete: SetNull)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  seasons SeasonalRate[]
+
+  @@index([listingId])
+}
+
+/// A date window that overrides the plan's nightly rate: a fixed price or a +/- percentage (bps).
+model SeasonalRate {
+  id            String   @id @default(cuid())
+  ratePlanId    String
+  ratePlan      RatePlan @relation(fields: [ratePlanId], references: [id], onDelete: Cascade)
+  name          String
+  /// First night (inclusive) and end (exclusive), as for stays.
+  startDate     DateTime @db.Date
+  endDate       DateTime @db.Date
+  nightlyCents  Int?
+  adjustmentBps Int?
+  minStay       Int?
+  priority      Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([ratePlanId])
+}
+
+enum FeeType {
+  cleaning
+  pet
+  extra_guest
+  other
+}
+
+enum FeeCalc {
+  fixed
+  per_night
+  per_guest
+  percentage
+}
+
+model Fee {
+  id          String   @id @default(cuid())
+  listingId   String
+  listing     Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  name        String
+  feeType     FeeType  @default(other)
+  calc        FeeCalc  @default(fixed)
+  amountCents Int      @default(0)
+  percentBps  Int      @default(0)
+  taxable     Boolean  @default(true)
+  required    Boolean  @default(true)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([listingId])
+}
+
+/// Occupancy or sales tax on a listing (off by default, D-023).
+model TaxRule {
+  id             String   @id @default(cuid())
+  listingId      String
+  listing        Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  name           String
+  jurisdiction   String?
+  registrationNo String?
+  rateBps        Int
+  inclusive      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([listingId])
+}
+
+enum CancellationType {
+  flexible
+  moderate
+  strict
+  custom
+}
+
+model CancellationPolicy {
+  id              String           @id @default(cuid())
+  companyId       String
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name            String
+  type            CancellationType @default(moderate)
+  summary         String
+  fullTerms       String?
+  /// Full refund if cancelled at least this many hours before check-in.
+  freeCancelHours Int              @default(120)
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  listings  Listing[]
+  ratePlans RatePlan[]
+
+  @@index([companyId])
+}
+
+enum BlockReason {
+  reservation
+  quote_hold
+  owner_block
+  preparation
+  maintenance
+}
+
+enum BlockSource {
+  direct
+  operator
+}
+
+enum BlockStatus {
+  active
+  released
+  expired
+}
+
+/// Nights a unit is taken, [startDate, endDate). Postgres refuses two overlapping active
+/// blocks on one unit (exclusion constraint calendar_block_no_overlap, D-006/D-062).
+model CalendarBlock {
+  id            String      @id @default(cuid())
+  companyId     String
+  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId    String
+  property      Property    @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId        String
+  unit          Unit        @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  listingId     String?
+  listing       Listing?    @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  startDate     DateTime    @db.Date
+  endDate       DateTime    @db.Date
+  reason        BlockReason
+  source        BlockSource @default(operator)
+  status        BlockStatus @default(active)
+  reservationId String?
+  notes         String?
+  createdById   String?
+  releasedAt    DateTime?
+  releasedById  String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([companyId, unitId, startDate])
+  @@index([propertyId])
 }
