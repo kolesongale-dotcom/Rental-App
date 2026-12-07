@@ -4,10 +4,11 @@ import { requireStaff } from "@/lib/auth/session";
 import { canUseModule } from "@/lib/permissions/authorize";
 import { ModuleShell } from "@/components/shell/module-shell";
 import { NoAccess } from "@/components/shell/no-access";
+import { canOpenModule } from "@/components/shell/nav-config";
 
 export default async function ModuleLayout({ children }: { children: ReactNode }) {
   const ctx = await requireStaff();
-  if (!canUseModule(ctx, "lt")) return <NoAccess message="Your role doesn't include this area." />;
+  if (!canOpenModule(ctx.permissions, "lt", canUseModule(ctx, "lt"))) return <NoAccess message="Your role doesn't include this area." />;
   const open = (await cookies()).get("sidebar_state")?.value !== "false";
   return (
     <ModuleShell module="lt" permissions={[...ctx.permissions]} defaultOpen={open}>

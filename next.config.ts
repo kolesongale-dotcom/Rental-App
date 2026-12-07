@@ -4,7 +4,6 @@ import type { NextConfig } from "next";
 // per-request and permission-checked, so we use plain dynamic rendering
 // (DECISIONS D-027, risk R-10).
 const nextConfig: NextConfig = {
-  output: "standalone",
   poweredByHeader: false,
   turbopack: {
     rules: {

@@ -94,7 +94,7 @@ function readRoleForm(fd: FormData) {
     key: String(fd.get("key") ?? ""),
     name: String(fd.get("name") ?? ""),
     description: String(fd.get("description") ?? ""),
-    color: String(fd.get("color") ?? "") as never,
+    color: String(fd.get("color") ?? ""),
     isActive: fd.get("isActive") === "on",
     permissions: fd.getAll("permissions").map(String),
   };

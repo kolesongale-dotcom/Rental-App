@@ -7,7 +7,7 @@ This application ("Rentals") is an independent re-implementation. This file is r
 - License: Apache License, Version 2.0.
 - Copyright: the OpenKOS contributors.
 - Where ported code or close adaptations appear in this repository, they are marked in file headers as "Adapted from OpenKOS (Apache-2.0)". Changes: re-written for Next.js/Prisma, localized for the U.S. (USD, English, U.S. dates and phone numbers), WhatsApp replaced by email.
-- A full copy of the Apache-2.0 license is kept at `LICENSES/Apache-2.0.txt` (added with the first ported code in Phase 1).
+- A full copy of the Apache-2.0 license is kept at `LICENSES/Apache-2.0.txt`.
 
 ## Openfront Rental
 - Purpose: reference for the Short-Term Rentals module (listings, rates, calendar, quotes, reservations, agreements, guests, messages, tasks, guest booking site), and its UI/UX.

@@ -128,7 +128,10 @@ export const roleInput = z.object({
   key: slug,
   name: z.string().trim().min(2, "Use at least 2 characters.").max(60),
   description: z.string().trim().max(200).optional().default(""),
-  color: z.enum(ROLE_COLORS).catch(ROLE_COLORS[0]),
+  color: z
+    .string()
+    .optional()
+    .transform((c) => ((ROLE_COLORS as readonly string[]).includes(c ?? "") ? c! : ROLE_COLORS[0])),
   isActive: z.boolean().default(true),
   permissions: z.array(z.string()).max(200),
 });
@@ -228,7 +231,7 @@ export async function cloneRole(ctx: StaffContext, id: string, key: string, ip?:
       key: parsedKey.data,
       name: `${source.name} (copy)`,
       description: source.description ?? "",
-      color: (ROLE_COLORS as readonly string[]).includes(source.color ?? "") ? (source.color as (typeof ROLE_COLORS)[number]) : ROLE_COLORS[0],
+      color: source.color ?? undefined,
       permissions: source.permissions.map((p) => p.permission),
     },
     ip,

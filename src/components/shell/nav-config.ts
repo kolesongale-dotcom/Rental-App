@@ -50,3 +50,9 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
     ],
   },
 };
+
+/** A module is offered (launcher, top bar) only if the user may use it and can open at least one of its pages. */
+export function canOpenModule(permissions: ReadonlySet<string>, module: ModuleKey, usesModule: boolean): boolean {
+  if (!usesModule) return false;
+  return NAV[module].sections.some((s) => s.items.some((i) => !i.permission || permissions.has(i.permission)));
+}

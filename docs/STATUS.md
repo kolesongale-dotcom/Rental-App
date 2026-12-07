@@ -1,38 +1,46 @@
 # Status
 
-## Current phase: 0 (Inventory), complete. Owner answers recorded (2026-12-06); ready for Phase 1 on go-ahead.
+## Current phase: 1 (Foundation), complete. Waiting for the go-ahead for Phase 2 (Long-Term).
 
-### Phase 0 deliverables
-| Deliverable | File |
+### Phase 1: what was built
+| Area | Where |
 |---|---|
-| OpenKOS feature inventory (keep / adapt / drop + why) | `docs/inventory/openkos-features.md` |
-| Openfront Rental feature inventory | `docs/inventory/openfront-features.md` |
-| Screen inventory with reference routes → our routes | `docs/inventory/screens.md` |
-| OpenKOS design tokens | `docs/design/openkos-tokens.md` |
-| Openfront design tokens (dashboard + storefront) | `docs/design/openfront-tokens.md` |
-| Data model proposal | `docs/data-model.md` |
-| Risks | `docs/risks.md` |
-| Decisions | `docs/DECISIONS.md` |
-| Persisted design system (shell + launcher) | `design-system/rental-portal/MASTER.md`, `pages/launcher.md`, `pages/shell.md` |
-| License notices | `NOTICE.md` |
+| Next.js 16.5 (App Router, TS strict), Tailwind 4, shadcn/ui (new-york), Prisma 7.10 + Postgres 16 | `package.json` (exact versions), `prisma/` |
+| Docker: app + Postgres; migrate, seed and optional scheduler on start | `Dockerfile`, `docker-compose.yml`, `docker/` |
+| Env-only config, `.env.example` (no secrets in the repo) | `.env.example`, `src/lib/env.ts` |
+| Auth: login, logout, remember me, rate limit + lockout, forgot/reset password, invite acceptance | `src/server/auth.ts`, `src/app/(auth)/` |
+| Mail: `log` (dev), `smtp`, `memory` (tests) drivers + `OutboundEmail` log | `src/lib/mail/` |
+| Permissions: catalog, system roles, `authorize()`, property scope, fail-closed `scopedDb()` | `src/lib/permissions/` |
+| Shared top bar (modules, property switcher, bell, account menu), launcher, module shells | `src/components/shell/`, `src/app/(staff)/` |
+| Admin: Users (list, filters, invite/edit sheet, detail, disable/restore, resend invite, reset password), Roles & Permissions (list, create with templates, view, edit, clone, delete), Audit log | `src/app/(staff)/admin/`, `src/server/admin/` |
+| Account: profile, security (password, devices), appearance (light/dark/system) | `src/app/(staff)/me/` |
+| Scoped JSON API: `/api/properties`, `/api/properties/[id]` (GET/PATCH), `/api/units`; `/api/health`; `/api/cron/[job]` | `src/app/api/` |
+| File storage interface: local disk / S3-compatible | `src/lib/storage/` |
+| Seed: company "Rentals" (America/New_York), 4 PA/NJ properties with 3 long-term + 3 short-term units, 5 fake staff | `prisma/seed.ts` |
 
-### How Phase 0 was done
-- Read code and docs of both references. Not run: OpenKOS needs PHP 8.4 (brief says prefer reading); Openfront can run via `docker compose up openfront` in the parent folder (port 3001) and will be used for side-by-side screen comparison from Phase 1 on.
-- Launcher colors and sizes were pixel-sampled from `launcher-reference.png`.
-- ui-ux-pro-max: plugin installed by the owner; skill scripts run with `py` (Python 3.14). `python`/`python3` on this machine are Microsoft Store stubs. Command used:
-  `py ~/.claude/skills/ui-ux-pro-max/scripts/search.py "property management landlord rental admin dashboard professional editorial serif calm" --design-system --persist -p rental-portal --page launcher -f markdown -o .`
+### How to run
+- **Docker (everything):** `docker compose up --build` → http://localhost:3100. Sign in as `owner@example.com`, `admin@example.com`, `manager@example.com` (Maple Street Duplex only) or `staff@example.com`; password `rentals-demo-2026` (set `SEED_PASSWORD` to change). Mail is printed in the app log.
+- **Local dev:** `cp .env.example .env` (fill the secrets), `docker compose up -d db`, `npm install`, `npx prisma migrate deploy`, `npm run db:seed`, `npm run dev` → http://localhost:3100.
+- **Railway:** same Dockerfile; set `DATABASE_URL`, `APP_URL`, `SESSION_SECRET`, `CRON_SECRET`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `MAIL_DRIVER=smtp` + `SMTP_*`, `STORAGE_DRIVER=s3` + `S3_*`. Leave `RUN_SEED` unset in production. Point Railway cron (or any pinger) at `POST /api/cron/cleanup` with `Authorization: Bearer $CRON_SECRET`, or set `ENABLE_SCHEDULER=true`.
+
+### Verification (2026-12-06)
+- `npm run typecheck` and `npx eslint .`: clean.
+- `npm test`: **64 passed** (23 unit, 41 integration against a separate `rentals_test` database).
+  - `tests/integration/property-isolation.test.ts` (brief §8.3): a Manager restricted to Property A gets 404 for Property B **by URL** (page loader), **by API** (GET and PATCH route handlers), only A in **list endpoints** (data layer, `/api/properties`, `/api/units`), and NotFound from **data functions / server actions**; direct `scopedDb` writes to B fail; unscoped models are refused. A mutation check (scope rule weakened) makes 7 of these tests fail, so they do detect leaks.
+  - `auth.test.ts`: login, uniform errors, rate limit, lockout, open-redirect guard, disabled users lose sessions, reset link single-use/expiry, invite → accept, cron secret.
+  - `admin.test.ts`: role escalation rules, owner rules, property-grant limits, roles CRUD + audit rows.
+- `npm run test:e2e` (Playwright): 6 passed on the dev server (desktop + phone), and 5 passed against the **Docker production build started from empty volumes** (migrations + seed ran on start).
 - Reference folders were only read, never modified.
 
-### Owner answers (recorded in `DECISIONS.md` D-018 to D-025)
-- Top bar Option A, neutral; screenshot gives block structure only (no green, no serif).
-- Name "Rentals"; no reference-app names in the UI.
-- Time zone America/New_York; properties in PA/NJ.
-- No Airbnb/Vrbo/channel sync. No payment processing: pasted payment links + manual payment records.
-- Drops confirmed, including payouts/owner statements.
-- Exports are Excel-friendly CSV (no QuickBooks yet). Guest bookings confirm instantly.
+### Known gaps (planned)
+- Notifications bell is a placeholder ("You're all caught up") until reminders exist (Phase 2).
+- Property switcher lists every accessible property; filtering it by the current module's unit type comes with the Phase 2/3 list pages that use it.
+- `/api/files/[id]` (access-checked downloads) arrives with the first uploads (Phase 2).
+- Company settings and Exports pages: Phase 4 (launcher text already lists them).
 
-### Still open (not blocking Phase 1)
+### Still open (not blocking)
 - Sample of the owner's Excel model when it exists (Phase 4, to check export columns).
+- D-028 (one role per user) is a proposal: say if several roles per user are wanted.
 
-### Not yet started
-Phase 1 (foundation): repo setup, Docker, Prisma, auth, invitations, roles, property access, shell, launcher, Admin users/roles, seed data, permission tests.
+### Next: Phase 2 (Long-Term)
+Properties and units workspaces, leases, tenants + tenant portal (`/portal`, own session), invoices, manual payments with payment links, reminders by email, maintenance, inspections, expenses, reports, ported from OpenKOS.

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth/session";
 import { canUseModule } from "@/lib/permissions/authorize";
 import { greetingFor, hourIn } from "@/lib/time";
+import { canOpenModule } from "@/components/shell/nav-config";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -45,7 +46,7 @@ export default async function LauncherPage() {
   const ctx = await requireStaff();
   const company = await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { timeZone: true } });
   const greeting = greetingFor(hourIn(company.timeZone));
-  const blocks = BLOCKS.filter((b) => canUseModule(ctx, b.module));
+  const blocks = BLOCKS.filter((b) => canOpenModule(ctx.permissions, b.module, canUseModule(ctx, b.module)));
   const firstName = ctx.name.split(" ")[0];
 
   return (

@@ -35,6 +35,7 @@ services:
       STORAGE_DRIVER: local
       STORAGE_LOCAL_DIR: /app/storage
       RUN_SEED: "true"
+      ENABLE_SCHEDULER: "true"
       SEED_PASSWORD: ${SEED_PASSWORD:-rentals-demo-2026}
     volumes:
       - app-storage:/app/storage

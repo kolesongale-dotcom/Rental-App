@@ -20,18 +20,18 @@ let w: Awaited<ReturnType<typeof buildWorld>>;
 let ctxA: StaffContext;
 let tokenA: string;
 let ctxOwner: StaffContext;
-let tokenOwner: string;
 
-const req = (path: string, token: string, init: RequestInit = {}) =>
+const req = (path: string, token: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
   new NextRequest(`http://localhost:3100${path}`, {
-    ...init,
-    headers: { cookie: `rp_staff=${token}`, host: "localhost:3100", ...(init.headers as Record<string, string>) },
+    method: init.method,
+    body: init.body,
+    headers: { cookie: `rp_staff=${token}`, host: "localhost:3100", ...init.headers },
   });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeAll(async () => {
   w = await buildWorld();
-  ({ ctx: ctxOwner, token: tokenOwner } = await signIn(w.owner.id));
+  ({ ctx: ctxOwner } = await signIn(w.owner.id));
   ({ ctx: ctxA, token: tokenA } = await signIn(w.managerA.id)); // jar now holds manager A's cookie
 });
 
@@ -161,7 +161,7 @@ describe("by action / data function", () => {
   });
 
   it("scopedDb fails closed for models that are not property-scoped", async () => {
-    // @ts-expect-error user is reachable on the client type, but the extension refuses it
+    // user is reachable on the client type, but the extension refuses it at runtime
     await expect(scopedDb(ctxA).user.findMany()).rejects.toThrow(/not property-scoped/);
   });
 

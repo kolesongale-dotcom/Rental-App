@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+storage
+coverage
+playwright-report
+test-results
+src/generated
+*.png
+docs
+design-system
+tests

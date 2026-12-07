@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
@@ -14,8 +14,8 @@ const TABS = [
 // Adapted from OpenKOS (Apache-2.0): appearance tabs.
 export function AppearanceTabs() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // The stored theme is only known in the browser.
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   return (
     <div role="radiogroup" aria-label="Theme" className="inline-flex gap-1 rounded-lg bg-neutral-100 p-1 dark:bg-neutral-800">
       {TABS.map(({ value, icon: Icon, label }) => {

@@ -60,3 +60,25 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-025 · Also dropped:** payouts and owner statements (no third-party owners).
 
 **D-026 · Guest site is neutral.** The guest site keeps Openfront's storefront structure and type (Fraunces headings, pill buttons, paper/ink layering) but in grays: all brand-hue chroma removed, accent near-black. Status colors keep their hues. The "accent theme" setting is not built. Values in `docs/design/openfront-tokens.md`.
+
+## Phase 1 (2026-12-06)
+
+**D-027 · Cache Components off.** Next.js 16.5 scaffolds with `cacheComponents: true`. Every landlord, tenant and guest page is per-request and permission-checked, so we turn it off and use plain dynamic rendering (no reliance on implicit caching, risk R-10). Can be revisited for the public guest pages in Phase 3.
+
+**D-028 · One role per user (proposal; tell us if you want several).** OpenKOS lets a user hold several roles (checkboxes). Our data model gives each user one role per company (`Membership.roleId`), and the Invite/Edit sheet shows the roles as a single-choice list in the same place and style. Simpler to reason about for a small team; custom roles cover combinations.
+
+**D-029 · Role and access rules.**
+- System roles (Owner, Admin, Manager, Staff) have fixed permissions. Clone one to customize. (OpenKOS: "System roles have all permissions"; ours Manager/Staff are partial, so the message says "fixed".)
+- No privilege escalation: only an Owner can make someone an Owner; nobody can grant, assign or remove permissions they don't hold; nobody can edit a user who has more access; you can't change your own role or disable yourself; the company always keeps one active Owner.
+- Property access: a role with `properties.all` sees every property (including new ones); otherwise the user sees only the properties assigned to them, and none if none are assigned. An editor can only assign properties they can see; access to properties they can't see is left untouched.
+- Records outside a user's properties answer **404**, never 403, so their existence doesn't leak.
+
+**D-030 · Two small behavior changes from OpenKOS.** (a) Deleting a role that users still have is blocked with "Move this role's N users to another role first" (OpenKOS strips the role; with one role per user that would leave them with none). (b) Disabled users get a **Restore Access** action (OpenKOS used an Active toggle in the form).
+
+**D-031 · Module chrome under the shared bar.** Module sidebars keep their reference look but show the module name instead of a logo, and have no user footer (account menu, appearance and sign-out live in the shared top bar). A module appears in the launcher and top bar only if the user can open at least one of its pages (e.g. Manager holds `exports.run`, but Admin stays hidden until the Exports page exists).
+
+**D-032 · Phase 1 placeholders.** `/lt` (unit metrics), `/lt/properties` + `/lt/properties/[id]` (scoped list/detail) and `/st` (Openfront "Today" tiles) exist to prove the shell and property scoping. They are replaced by the full ported screens in Phases 2 and 3.
+
+**D-033 · Security settings.** Passwords: argon2id (19 MiB, t=2), at least 10 characters. Login: 30 attempts / 15 min per IP, 10 / 15 min per email, account lock 15 min after 10 wrong passwords, same error for unknown email and wrong password. Sessions: random 256-bit token in an httpOnly, SameSite=Lax cookie (`Secure` in production), only an HMAC of it stored; 12 hours, or 30 days with "Remember me". Reset links: 60 minutes, single use, sign out all devices. Invites: 7 days, single use. Mutating JSON API routes require same-origin `Origin` + `application/json` (server actions use Next's built-in origin check). Every sensitive action writes an audit row.
+
+**D-034 · Invitation model.** Inviting creates the user (status `invited`), their membership, role and property access right away; the `Invitation` row only holds the token. So invited people show in the Users list with "Invite pending" (as in OpenKOS) and their access can be edited before they accept.

@@ -4,15 +4,16 @@ import { canUseModule } from "@/lib/permissions/authorize";
 import { switcherProperties } from "@/server/portfolio";
 import { selectedPropertyId } from "@/lib/property-filter";
 import { TopBar, type ModuleLink } from "@/components/shell/top-bar";
+import { canOpenModule } from "@/components/shell/nav-config";
 
 export const dynamic = "force-dynamic";
 
 export default async function StaffLayout({ children }: { children: ReactNode }) {
   const ctx = await requireStaff();
   const modules: ModuleLink[] = [];
-  if (canUseModule(ctx, "lt")) modules.push({ key: "lt", label: "Long-Term", href: "/lt" });
-  if (canUseModule(ctx, "st")) modules.push({ key: "st", label: "Short-Term", href: "/st" });
-  if (canUseModule(ctx, "admin")) modules.push({ key: "admin", label: "Admin", href: "/admin" });
+  if (canOpenModule(ctx.permissions, "lt", canUseModule(ctx, "lt"))) modules.push({ key: "lt", label: "Long-Term", href: "/lt" });
+  if (canOpenModule(ctx.permissions, "st", canUseModule(ctx, "st"))) modules.push({ key: "st", label: "Short-Term", href: "/st" });
+  if (canOpenModule(ctx.permissions, "admin", canUseModule(ctx, "admin"))) modules.push({ key: "admin", label: "Admin", href: "/admin" });
   const properties = ctx.permissions.has("properties.view") ? await switcherProperties(ctx) : [];
   const selected = await selectedPropertyId(ctx);
 
