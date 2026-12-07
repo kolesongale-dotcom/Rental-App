@@ -1,6 +1,6 @@
 # Shared shell overrides (header, module switcher, property switcher, user menu)
 
-> Status: **look pending the owner's choice** (see `docs/DECISIONS.md` D-007). Structure below is settled.
+> Status: **settled.** Owner chose **Option A** (one shared bar, same look in every module), restyled neutral: no green, no serif (2026-12-06, DECISIONS D-007).
 
 ## Structure (settled)
 ```
@@ -19,8 +19,10 @@
 - Phones: the top bar collapses to Home + module name + user avatar; module switcher and property switcher move into a sheet. Module sidebars keep their own off-canvas behavior.
 - Tenant portal and guest pages do **not** use this shell (separate route groups and sessions).
 
-## Look: two options for the owner (D-007)
-- **Option A, launcher style:** white bar, `1px #e2e3e4` bottom border, DM Sans 14px, module name in DM Serif Display, active module marked with the `#16a34a` green underline. Same bar on both modules, so it ties the app to the home screen. Small visual seam where the green/serif bar meets OpenKOS blue or Openfront black.
-- **Option B, module native:** the bar uses the current module's own tokens (OpenKOS: Instrument Sans, blue active state; Openfront: Geist, zinc-900 active state). No seam inside a module, but the bar changes look when switching modules, and only the launcher carries the green/serif identity.
+## Look (Option A, neutral)
+- One bar, identical in every module: white background (dark: card token), `1px` `zinc-200` bottom border, 56px high, **Geist** 14px.
+- App name **"Rentals"** at the left as the Home link. No reference-app names or logos anywhere in the UI.
+- Active module shown with a 2px `zinc-900` underline and `font-medium`; inactive items `text-muted-foreground`.
+- Menus and switchers are shadcn `DropdownMenu` / `Popover` on the neutral zinc tokens (same values as `docs/design/openfront-tokens.md` §1), so the bar sits naturally above both modules.
 
-Accessibility (both options): skip-to-content link, `nav` landmarks with labels, menus are Radix (keyboard + `aria-expanded`), 44px hit areas on touch, focus ring visible on the bar's own background.
+Accessibility: skip-to-content link, `nav` landmarks with labels, menus are Radix (keyboard + `aria-expanded`), 44px hit areas on touch, focus ring visible on the bar's own background.

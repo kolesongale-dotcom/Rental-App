@@ -6,7 +6,7 @@ Route groups (separate layouts and, for portals, separate sessions):
 - `/(auth)` landlord sign-in, `/` launcher, `/lt/**` Long-Term, `/st/**` Short-Term, `/admin/**` Admin, `/me/**` own profile
 - `/portal/**` tenant portal (tenant session)
 - `/stay/**` guest site (guest session / token links)
-- `/api/**` iCal feeds, cron, files, health
+- `/api/**` cron, files, health
 
 ---
 
@@ -25,8 +25,8 @@ Route groups (separate layouts and, for portals, separate sessions):
 | `/admin/company` | Company name, address, phone, time zone, logo, guest-site identity and accent hue (from Openfront Store Settings) | Admin |
 | `/admin/notifications` | Mail driver status (log / SMTP), rent reminder schedule and template, late-fee defaults | Admin |
 | `/admin/catalog` | Expense categories, amenities, property types (OpenKOS settings sheets) | Admin |
-| `/admin/exports` | Pick dataset (invoices, payments, expenses, reservations), date range, property; download QuickBooks-style CSV; export history (`ExportJob`) | Admin, and "Export" buttons on list pages |
-| `/admin/exports/mapping` | Account mapping table: our category → QuickBooks account name / class | Exports |
+| `/admin/exports` | Pick dataset (invoices, payments, expenses, reservations), date range, property; download Excel-friendly CSV; export history (`ExportJob`) | Admin, and "Export" buttons on list pages |
+| `/admin/exports/categories` | Export category labels: each charge type, payment method and expense category → the bucket name used in the Excel model | Exports |
 | `/admin/audit-log` | Filterable log: who, what, record, when, before/after | Admin |
 
 ## B. Long-Term module (OpenKOS → `/lt`)
@@ -73,7 +73,7 @@ Sidebar (kept from OpenKOS, renamed items to match launcher): OVERVIEW Dashboard
 Portal sidebar (OpenKOS): OVERVIEW Dashboard · DAILY OPERATIONS Billing · PORTFOLIO Lease (+ Maintenance, Documents).
 
 ## C. Short-Term module (Openfront `/dashboard` → `/st`)
-Sidebar (kept from Openfront): Dashboard(=Today) · Host operations: Properties, Listings, Calendar, Tasks · Guest operations: Reservations, Agreements, Guests, Messages · Commercial: Rates, Payments, Reports · Configuration: Channels. (Payouts, Reviews, Store Settings removed or moved; see feature inventory.)
+Sidebar (kept from Openfront): Dashboard(=Today) · Host operations: Properties, Listings, Calendar, Tasks · Guest operations: Reservations, Agreements, Guests, Messages · Commercial: Rates, Payments, Reports. (Channels, Payouts, Reviews removed; Store Settings moved to `/admin/company`.)
 
 | Openfront route | Contents | Reached from | Our route |
 |---|---|---|---|
@@ -88,9 +88,8 @@ Sidebar (kept from Openfront): Dashboard(=Today) · Host operations: Properties,
 | `/platform/inbox`, `/[id]` | Conversation list; thread with reply form | Sidebar ("Messages") | `/st/messages/...` |
 | `/platform/pricing`, `/create`, `/[id]`, `/[id]/edit` | Rate plans; seasons, policies, charges (fees/taxes) | Sidebar ("Rates") | `/st/rates/...` |
 | `/platform/payments`, `/[id]` | Payment records, refunds | Sidebar | `/st/payments/...` |
-| `/platform/reports` | Occupancy, ADR, revenue, task health, channel evidence | Sidebar | `/st/reports` |
-| `/platform/channels` | Connections; per-listing mappings with external iCal URL, export feed link, last sync, open issues; import, refresh | Sidebar | `/st/channels` |
-| `/platform/payouts/**`, `/platform/reviews/**`, `/platform/store-settings` | — | — | Dropped / moved to `/admin/company` |
+| `/platform/reports` | Occupancy, ADR, revenue, task health | Sidebar | `/st/reports` |
+| `/platform/channels`, `/platform/payouts/**`, `/platform/reviews/**`, `/platform/store-settings` | — | — | Dropped (D-018, D-025) / store settings moved to `/admin/company` |
 | `/dashboard/init`, `/signin`, `/signup`, `/reset`, `/no-access` | First admin, auth, no-access | — | Shared `/login` etc.; no-access = 403 page |
 
 ### Guest site (Openfront storefront → `/stay`)
@@ -110,7 +109,6 @@ Sidebar (kept from Openfront): Dashboard(=Today) · Host operations: Properties,
 ## D. Machine endpoints
 | Our route | Purpose |
 |---|---|
-| `/api/ical/[unitId]/[token].ics` | Tokenized availability export per ST unit (no guest data) |
-| `/api/cron/[job]` | Scheduled jobs (invoices, recurring expenses, reminders, late fees, iCal import every 15 min, quote expiry); `Authorization: Bearer $CRON_SECRET` |
+| `/api/cron/[job]` | Scheduled jobs (invoices, recurring expenses, reminders, late fees, quote expiry, unpaid-stay reminders); `Authorization: Bearer $CRON_SECRET` |
 | `/api/files/[id]` | Private file download with permission check |
 | `/api/health` | Liveness for Docker/Railway |

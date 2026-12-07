@@ -1,6 +1,6 @@
 # Notices
 
-This application is an independent re-implementation. It does not reuse either reference project's name, logo, demo data or written copy. It re-implements behavior and visual design informed by the two open-source projects below.
+This application ("Rentals") is an independent re-implementation. This file is repository housekeeping only; nothing here appears in the app's UI. It does not reuse either reference project's name, logo, demo data or written copy. It re-implements behavior and visual design informed by the two open-source projects below.
 
 ## OpenKOS
 - Purpose: reference for the Long-Term Rentals module (properties, units, leases, tenants, invoices, payments, reminders, maintenance, inspections, expenses, tenant portal), and its UI/UX.
@@ -10,7 +10,7 @@ This application is an independent re-implementation. It does not reuse either r
 - A full copy of the Apache-2.0 license is kept at `LICENSES/Apache-2.0.txt` (added with the first ported code in Phase 1).
 
 ## Openfront Rental
-- Purpose: reference for the Short-Term Rentals module (listings, rates, calendar, quotes, reservations, agreements, guests, messages, tasks, channel calendars, guest booking site), and its UI/UX.
+- Purpose: reference for the Short-Term Rentals module (listings, rates, calendar, quotes, reservations, agreements, guests, messages, tasks, guest booking site), and its UI/UX.
 - License: MIT. Its README states that no license is included; the repository's `LICENSE` file (MIT) is the governing license. Checked 2026-12-06.
 
 ```
@@ -38,5 +38,5 @@ SOFTWARE.
 ```
 
 ## Other
-- shadcn/ui components (MIT), Lucide icons (ISC), and fonts (DM Serif Display, DM Sans, Instrument Sans, Geist, Fraunces: SIL Open Font License 1.1) are used under their licenses.
+- shadcn/ui components (MIT), Lucide icons (ISC), and fonts (Instrument Sans, Geist, Fraunces: SIL Open Font License 1.1) are used under their licenses.
 - Design-system checklists generated with the ui-ux-pro-max skill.

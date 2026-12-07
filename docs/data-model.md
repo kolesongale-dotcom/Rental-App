@@ -11,7 +11,7 @@ PostgreSQL + Prisma. Conventions:
 
 ## 1. Tenancy, identity, access
 ```
-Company        id, name, legalName, address*, phone, email, timeZone ('America/Chicago' etc.), logoFileId,
+Company        id, name, legalName, address*, phone, email, timeZone (default 'America/New_York'), logoFileId,
                guestSiteName, guestSiteHue (Openfront --stay-brand-hue), invoicePrefix, leasePrefix
 User           id, email (unique, citext), name, phone, passwordHash (argon2id), status (invited|active|disabled),
                lastLoginAt, failedLoginCount, lockedUntil
@@ -60,7 +60,7 @@ A property can hold LT and ST units at once; the module shows units of its kind.
 ```
 Tenant           id, companyId, firstName, lastName, email, phone (E.164), dateOfBirth?, emergencyContact*, notes, deletedAt
 Lease            id, companyId, propertyId, unitId, reference (prefix+seq, unique), primaryTenantId,
-                 startDate, endDate?, rentCents, billingInterval (month|week|day|year), billingCount,
+                 startDate, endDate?, rentCents, paymentLinkUrl?, billingInterval (month|week|day|year), billingCount,
                  billingStrategy (advance|arrears), dueDay, depositCents, status (active|expired|terminated|renewed),
                  previousLeaseId, terminationDate, moveOutReason, lateFeeRuleId?, notes
 LeaseTenant      leaseId, tenantId, isPrimary, joinedAt, leftAt          (unique leaseId+tenantId)
@@ -68,7 +68,7 @@ Occupant         id, leaseId, name, relationship, dateOfBirth?           (non-si
 LeaseUnitHistory id, leaseId, fromUnitId, toUnitId, reason, effectiveDate
 DepositSettlement id, leaseId, heldCents, refundCents, settledAt, statementSentAt; DepositDeduction id, settlementId, description, amountCents
 Invoice          id, companyId, leaseId, number (unique), periodStart, periodEnd, issueDate, dueDate,
-                 status (pending|partial|paid|overdue|void), totalCents*, paidCents*, voidedAt, voidReason
+                 status (pending|partial|paid|overdue|void), totalCents*, paidCents*, paymentLinkUrl? (copied from lease, editable), voidedAt, voidReason
                  UNIQUE (leaseId, periodStart) WHERE kind='rent'  ← idempotent generation (OpenKOS)
 InvoiceLine      id, invoiceId, kind (rent|late_fee|utility|other), description, amountCents, accountKey
 InvoiceAdjustment id, invoiceId, amountCents (+/-), reason, createdById      ← corrections, never edits
@@ -92,8 +92,9 @@ RecurringExpense id, ..., interval, nextRunOn, status (active|paused)
 ## 4. Short-Term
 ```
 Listing          id, companyId, unitId, title, slug, subtitle, description, status (draft|published|paused|archived),
-                 bookingMode (instant|request), currency 'USD', baseNightlyCents, securityDepositCents, minStay, maxStay,
-                 advanceNoticeHours, bookingWindowDays, checkInTime, checkOutTime, houseRules (text[]), isSample
+                 bookingMode (instant|request; default instant, DECISIONS D-022), currency 'USD', baseNightlyCents, securityDepositCents, minStay, maxStay,
+                 advanceNoticeHours, bookingWindowDays, checkInTime, checkOutTime, houseRules (text[]),
+                 paymentLinkUrl?, paymentDueHours (default 48), isSample
 RatePlan         id, listingId, name, baseNightlyCents, minStay, maxStay, advanceNoticeHours, bookingWindowDays,
                  weeklyDiscountBps, monthlyDiscountBps, isDefault, cancellationPolicyId
 SeasonalRate     id, ratePlanId, name, startDate, endDate, nightlyCents?, adjustmentBps?, minStay, priority, isActive
@@ -104,9 +105,9 @@ CancellationPolicy id, companyId, name, version, type (flexible|moderate|strict|
 Guest            id, companyId, firstName, lastName, email, phone, verificationStatus, notes
 Quote            id, listingId, ratePlanId, tokenHash, status (active|consumed|expired|cancelled), checkIn, checkOut,
                  adults, children, infants, pets, snapshot (json), lodgingCents, feeCents, taxCents, depositCents, totalCents, expiresAt
-Reservation      id, companyId, listingId, unitId, guestId, quoteId?, confirmationCode (unique), source (direct|operator|airbnb|vrbo|booking_com|other),
+Reservation      id, companyId, listingId, unitId, guestId, quoteId?, confirmationCode (unique), source (direct|operator),
                  status (inquiry|pending|confirmed|in_stay|completed|cancelled|no_show), paymentStatus, checkIn (date), checkOut (date),
-                 adults, children, infants, pets, money totals (cents), bookingSnapshot (json, immutable), tripTokenHash, guestNotes, internalNotes
+                 adults, children, infants, pets, money totals (cents), paymentLinkUrl?, paymentDueAt, bookingSnapshot (json, immutable), tripTokenHash, guestNotes, internalNotes
 ReservationLine  id, reservationId, kind (night|fee|tax|discount|deposit), date?, description, amountCents, accountKey
 ReservationAmendment id, reservationId, before (json), after (json), deltaCents, reason, createdById
 StayAgreement    id, reservationId, policyId, number, tokenHash, status (pending|signed|void), termsSnapshot, signerName, signedAt, evidence (json)
@@ -119,25 +120,15 @@ Conversation     id, reservationId?, guestId, subject, status, guestTokenHash, l
 ### Calendar and the no-double-booking rule (brief §8.1)
 ```
 CalendarBlock    id, companyId, unitId, startDate date, endDate date, nights daterange GENERATED ALWAYS AS (daterange(startDate, endDate, '[)')) STORED,
-                 reason (reservation|quote_hold|owner_block|preparation|maintenance|channel_import),
-                 status (active|released|expired), holdClass (exclusive|external), reservationId?, channelFeedId?,
-                 externalUid?, summary, notes
+                 reason (reservation|quote_hold|owner_block|preparation|maintenance), source (direct|operator),
+                 status (active|released|expired), reservationId?, summary, notes
 CREATE EXTENSION btree_gist;
 ALTER TABLE "CalendarBlock" ADD CONSTRAINT calendar_block_no_overlap
-  EXCLUDE USING gist ("unitId" WITH =, nights WITH &&) WHERE (status = 'active' AND "holdClass" = 'exclusive');
+  EXCLUDE USING gist ("unitId" WITH =, nights WITH &&) WHERE (status = 'active');
 ```
-- Every reservation (direct or operator), quote hold at checkout, owner block, prep and maintenance block is an **exclusive** hold. Postgres refuses two overlapping active exclusive holds on the same unit, even under concurrent requests. Booking code also runs in a transaction with `SELECT … FOR UPDATE` on the unit (Openfront pattern) and maps the constraint error (`23P01`) to "Those dates were just taken".
-- **Channel imports are `external` holds**: they block availability for search, quotes and our export, and a new exclusive hold that overlaps one is rejected in code under the same lock. They are not in the DB constraint, because an Airbnb booking that collides with a direct booking (both made before the 15-minute sync) is a real-world fact we must **record and flag**, not refuse to import. See DECISIONS D-006 and risks R-2.
+- Every reservation, quote hold at checkout, owner block, prep and maintenance block is an active block. Postgres refuses two overlapping active blocks on the same unit, even under concurrent requests. Booking code also runs in a transaction with `SELECT … FOR UPDATE` on the unit and maps the constraint error (`23P01`) to "Those dates were just taken".
+- No channel imports (DECISIONS D-018), so there is no "external" hold class. If Airbnb/Vrbo are ever connected, add a `channel_import` reason, a `ChannelFeed` table and a non-exclusive hold class (design notes kept in git history, commit `6fcc4cb`).
 - Concurrency test: N parallel bookings for the same nights → exactly one succeeds.
-
-### Channels (iCal)
-```
-ChannelFeed      id, companyId, unitId, provider (airbnb|vrbo|booking_com|other), importUrl (encrypted), status (active|paused|error),
-                 lastFetchedAt, lastSuccessAt, lastError, lastChecksum, consecutiveFailures
-ChannelSyncRun   id, feedId, startedAt, finishedAt, result (ok|unchanged|error), added, updated, released, conflicts, error
-UnitCalendarExport unitId (unique), tokenHash, createdAt, rotatedAt     → /api/ical/[unitId]/[token].ics
-```
-Import rules: parse UID/DTSTART/DTEND/STATUS/SUMMARY; skip events whose UID ends with our export domain (**echo guard 1**); upsert by (feedId, externalUid); `CANCELLED` or missing from a successful full fetch → release; unchanged checksum → no-op; overlap with an exclusive hold → keep both, mark `conflict` on the run and notify staff, unless the imported event exactly matches the dates of one of our own holds that we export to that same provider (**echo guard 2**, recorded as `echo`, no alert). Export (one feed per unit, as the brief asks): all active exclusive and external holds, `SUMMARY:Not available`, no guest data, UIDs `<blockId>@<host>`. With a single feed, Airbnb's own bookings are also sent back to Airbnb. That is harmless (those dates are already closed there), and the two echo guards stop them from returning to us as new blocks. Per-provider feeds that leave out each provider's own blocks are a possible later refinement.
 
 ## 5. Shared
 ```
@@ -146,9 +137,12 @@ OutboundEmail  id, to, template, subject, status (queued|sent|failed), driver (l
 AuditLog       id, companyId, actorType (user|tenant|guest|system), actorId, action, entityType, entityId, propertyId?,
                before (json), after (json), ip, userAgent, createdAt   (insert-only)
 ExportJob      id, companyId, dataset (invoices|payments|expenses|reservations), params (json), rowCount, fileId, createdById, createdAt
-AccountMapping id, companyId, sourceKind (invoice_line|expense_category|reservation_line|payment_method), sourceKey, qbAccount, qbClass?, taxCode?
+ExportCategory id, companyId, sourceKind (invoice_line|expense_category|reservation_line|payment_method), sourceKey, label   ← Excel bucket per charge type
 JobRun         id, job, startedAt, finishedAt, status, detail  + advisory lock per job (no Redis)
 ```
 
-## 6. QuickBooks-style CSV (brief §8.6)
-Columns for every dataset: `Date, Customer/Guest, Property, Unit, Account, Class, Amount, Tax, Memo, Reference, Type`. Amount in dollars with 2 decimals, dates `MM/DD/YYYY`. `Account` and `Class` come from `AccountMapping` (default Class = property name, which is how QuickBooks Online tracks rentals by property). Exact column headers for a QBO "bank/transactions" or "invoices" import will be validated against QBO's importer in Phase 4 (see risks R-6).
+## 6. Excel-friendly CSV exports (brief §8.6, revised by DECISIONS D-024)
+Datasets: invoices, payments, expenses, reservations. Same columns in every file: `Date, Type, Property, Unit, Tenant/Guest, Category, Amount, Tax, Memo, Reference`. Dates `MM/DD/YYYY`, amounts plain numbers with 2 decimals (negative for voids/refunds), UTF-8 with BOM so Excel opens it cleanly. `Category` comes from `ExportCategory`. Filters: date range, property, module.
+
+## 7. Payments (DECISIONS D-020)
+No gateway. `paymentLinkUrl` (validated `https://` URL) on Lease → Invoice and Listing → Reservation. Portal/guest pages show a **Pay** button opening the link in a new tab (`rel="noopener noreferrer"`). Money only changes when staff record a `Payment`/`StayPayment`.

@@ -86,4 +86,4 @@ background/card/popover `0.141 0.005 285.823`; primary `0.985 0 0`; secondary/mu
 | motion | `--stay-ease: cubic-bezier(.2,.7,.2,1)`; press `scale(.98)` |
 | scheme | light only (`color-scheme: light`) |
 
-Note: the storefront's serif + green look is close to the launcher screenshot (see `design-system/rental-portal/pages/launcher.md`).
+Note: this is Openfront's own guest-site look (kept for parity), not taken from the launcher screenshot. The accent hue is a setting (Admin → Company, "Guest site accent"); the reference default is 155 (green).

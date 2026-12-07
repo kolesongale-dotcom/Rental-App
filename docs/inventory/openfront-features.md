@@ -18,11 +18,11 @@ Legend as in the OpenKOS file.
 | Guests | Profiles, parties (adults/children/infants/pets), verification status, stay history, notes | **Keep** | |
 | Inbox / messages | Conversations per reservation, token-bound guest thread, host reply | **Keep** | Launcher calls it "Messages". Email notification of new messages. |
 | Pricing | Rate plans (base nightly, min/max stay, advance notice, booking window, weekly/monthly discount bps, default plan, cancellation policy), seasonal rates (fixed price or ±bps adjustment, priority, min stay), fees (fixed / per night / per guest / percentage; cleaning, pet, extra; taxable; required/optional), tax rules (rate bps, inclusive, jurisdiction, registration no.), cancellation policies (versioned, free-cancel hours, rules) | **Keep** | `stayPricing.ts` behavior re-implemented and unit tested. Launcher calls it "Rates". |
-| Payments | Manual records by hosts; Stripe card path; webhooks; attempt reconciliation; refunds review | **Adapt** | Manual only in Phases 1–4 (brief §8.7). Refunds recorded manually. Stripe behind the shared `PaymentGateway` interface later. |
+| Payments | Manual records by hosts; Stripe card path; webhooks; attempt reconciliation; refunds review | **Adapt** | No payment processing (D-020): a pasted **payment link** per listing/reservation, shown to the guest as a Pay button; staff record payments and refunds manually. Stripe path dropped. |
 | Security deposits & damage claims | Held/released/captured records (not custody) | **Keep** (deposits), **Later** (damage claims) | |
-| Payouts & owner statements | Property owners, owner assignments, statements with lines, payout evidence | **Ask** | Only needed if the business manages units for other owners. Default: drop; owner/property reports come from Phase 4 reports. |
-| Reports | Occupancy, revenue, owner net, task health, channel evidence | **Keep** | Owner net only if payouts kept. |
-| Channels | Channel connections (provider airbnb/vrbo/booking_com/…; type ical/direct), channel listings (mapping + external URL), import iCal text or subscribed URL, sync events, data exchange jobs, last-sync and open import issues, export feed link per listing (signed key) | **Adapt** | Openfront refreshes **only on page load / button press** ("no timer or worker runs"). We add the 15-minute scheduler (brief §8.2). UI must state iCal = dates only. |
+| Payouts & owner statements | Property owners, owner assignments, statements with lines, payout evidence | **Drop** | Owner confirmed: no third-party owners (D-025). |
+| Reports | Occupancy, revenue, owner net, task health, channel evidence | **Keep** | Without owner net and channel evidence. |
+| Channels | Channel connections (provider airbnb/vrbo/booking_com/…; type ical/direct), channel listings (mapping + external URL), import iCal text or subscribed URL, sync events, data exchange jobs, last-sync and open import issues, export feed link per listing (signed key) | **Drop** | Owner doesn't use Airbnb/Vrbo/other channels (D-018). Can be added later. |
 | Reviews | Guest/host review moderation | **Drop** | Direct bookings only; reviews live on Airbnb/Vrbo. |
 | Store settings | Public identity, contact, localization, accent hue (storefront `--stay-brand-hue`) | **Adapt** | Becomes "Guest site" settings in Admin (name, contact, hue, policies text). Localization dropped. |
 | Onboarding wizard, `/dashboard/init` first-admin | | **Adapt** | First owner is created by seed/CLI; everyone else by invite. |
@@ -30,13 +30,13 @@ Legend as in the OpenKOS file.
 | AI assistant (`/api/completion`, MCP transport) | | **Drop** | Out of scope. |
 | Host organizations / memberships / marketplace settings | Multi-host tenancy | **Adapt** | Collapses into `Company` + `Membership`. |
 | Roles | 30 boolean flags (`canRead*/canManage*` per area, people, roles, settings) | **Adapt** | Merged into one permission catalog with OpenKOS's (see data model). |
-| Test-mode bookings, fixture origin flags | Demo data never exported to channels | **Keep** (idea) | Seed data flagged `isSample`, never exported to iCal. |
+| Test-mode bookings, fixture origin flags | Demo data never exported to channels | **Keep** (idea) | Seed data flagged `isSample`, hidden from the guest site. |
 
 ## Guest side (storefront)
 | Feature | Decision | Notes |
 |---|---|---|
 | Landing (`/`), search (`/search`), stay detail (`/stays/[slug]`) with gallery, availability calendar, booking panel (dates, guests, pets) | **Keep** | Mounted under our guest route group (e.g. `/stay/...`), see screen inventory. |
-| Quote → checkout (`/checkout/[quoteToken]`) → reservation | **Adapt** | No card payment: checkout ends in **"Request to book" / "Reserved, payment instructions sent"** with manual payment. Instant-book vs request kept per listing. |
+| Quote → checkout (`/checkout/[quoteToken]`) → reservation | **Adapt** | No card payment. Instant confirmation by default (D-022): confirmation code, trip link, agreement, payment link and due date. Request-to-book stays available per listing. |
 | Trips (`/trips` entry by code + email, `/trips/[token]`) | **Keep** | Trip details, agreement status, cancellation request, messages link. |
 | Agreements (`/agreements/[token]`) | **Keep** | |
 | Messages (`/messages/[token]`) | **Keep** | |
@@ -48,4 +48,4 @@ Legend as in the OpenKOS file.
 - Dates are **date-only strings**, check-out exclusive; overlap = `aStart < bEnd && bStart < aEnd`.
 - Pricing: per-night rate = highest-priority seasonal rate covering that night (fixed price or ±bps of base) else base; weekly discount from 7 nights, monthly from 28, never both, spread across nights; minimum stay = max(base, any night's seasonal min); fees only if required (pet fees only with pets); percentage fees and taxes on the discounted lodging; inclusive taxes disclosed, not added; integer cents, bps math with `Math.round`.
 - Booking: locks listing + unit + quote rows (`FOR UPDATE`), re-validates quote snapshot, retries on serialization failure. **No DB constraint** guards overlaps in Openfront; we add one (brief §8.1).
-- iCal import: UID required, `STATUS:CANCELLED` releases a block, events missing from a full subscribed feed are released, checksum de-dupes unchanged feeds, conflicts recorded as import issues (not silently overwritten). Export: confirmed reservations + active blocks, no guest data, signed feed key, `Cache-Control: private, max-age=300`.
+- (Not built, D-018; kept for reference if channels are added later.) iCal import: UID required, `STATUS:CANCELLED` releases a block, events missing from a full subscribed feed are released, checksum de-dupes unchanged feeds, conflicts recorded as import issues (not silently overwritten). Export: confirmed reservations + active blocks, no guest data, signed feed key, `Cache-Control: private, max-age=300`.

@@ -1,6 +1,6 @@
 # Status
 
-## Current phase: 0 (Inventory), complete, waiting for owner go-ahead and answers
+## Current phase: 0 (Inventory), complete. Owner answers recorded (2026-12-06); ready for Phase 1 on go-ahead.
 
 ### Phase 0 deliverables
 | Deliverable | File |
@@ -23,8 +23,16 @@
   `py ~/.claude/skills/ui-ux-pro-max/scripts/search.py "property management landlord rental admin dashboard professional editorial serif calm" --design-system --persist -p rental-portal --page launcher -f markdown -o .`
 - Reference folders were only read, never modified.
 
-### Open questions (block Phase 1)
-See the end-of-phase summary; answers will be recorded in `DECISIONS.md`.
+### Owner answers (recorded in `DECISIONS.md` D-018 to D-025)
+- Top bar Option A, neutral; screenshot gives block structure only (no green, no serif).
+- Name "Rentals"; no reference-app names in the UI.
+- Time zone America/New_York; properties in PA/NJ.
+- No Airbnb/Vrbo/channel sync. No payment processing: pasted payment links + manual payment records.
+- Drops confirmed, including payouts/owner statements.
+- Exports are Excel-friendly CSV (no QuickBooks yet). Guest bookings confirm instantly.
+
+### Still open (not blocking Phase 1)
+- Sample of the owner's Excel model when it exists (Phase 4, to check export columns).
 
 ### Not yet started
 Phase 1 (foundation): repo setup, Docker, Prisma, auth, invitations, roles, property access, shell, launcher, Admin users/roles, seed data, permission tests.
