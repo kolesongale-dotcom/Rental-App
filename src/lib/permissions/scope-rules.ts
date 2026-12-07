@@ -8,18 +8,71 @@ import type { StaffContext } from "./context";
 type Ctx = Pick<StaffContext, "companyId" | "propertyScope">;
 type Where = Record<string, unknown>;
 
+const ids = (ctx: Ctx): string[] => (ctx.propertyScope.all ? [] : [...ctx.propertyScope.ids]);
+
+/** Rows that carry companyId + propertyId directly (Lease, Invoice). */
+const byProperty = (ctx: Ctx): Where =>
+  ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, propertyId: { in: ids(ctx) } };
+
+const unitScope = (ctx: Ctx): Where =>
+  ctx.propertyScope.all
+    ? { property: { companyId: ctx.companyId } }
+    : { property: { companyId: ctx.companyId }, propertyId: { in: ids(ctx) } };
+
 export const PROPERTY_SCOPED_MODELS = {
   Property: (ctx: Ctx): Where =>
+    ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, id: { in: ids(ctx) } },
+  Unit: unitScope,
+  UnitRate: (ctx: Ctx): Where => ({ unit: unitScope(ctx) }),
+  /**
+   * Tenants belong to the company. A user limited to some properties sees
+   * tenants with a lease in one of them, plus tenants with no lease at all
+   * (new people not yet placed). Tenants whose leases are all elsewhere are hidden.
+   */
+  Tenant: (ctx: Ctx): Where =>
     ctx.propertyScope.all
       ? { companyId: ctx.companyId }
-      : { companyId: ctx.companyId, id: { in: [...ctx.propertyScope.ids] } },
-  Unit: (ctx: Ctx): Where =>
-    ctx.propertyScope.all
-      ? { property: { companyId: ctx.companyId } }
-      : { property: { companyId: ctx.companyId }, propertyId: { in: [...ctx.propertyScope.ids] } },
+      : {
+          companyId: ctx.companyId,
+          OR: [{ leaseLinks: { some: { lease: byProperty(ctx) } } }, { leaseLinks: { none: {} } }],
+        },
+  Lease: byProperty,
+  LeaseTenant: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
+  Occupant: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
+  DepositSettlement: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
+  DepositDeduction: (ctx: Ctx): Where => ({ settlement: { lease: byProperty(ctx) } }),
+  Invoice: byProperty,
+  InvoiceLine: (ctx: Ctx): Where => ({ invoice: byProperty(ctx) }),
+  InvoiceAdjustment: (ctx: Ctx): Where => ({ invoice: byProperty(ctx) }),
 } as const;
 
 export type ScopedModel = keyof typeof PROPERTY_SCOPED_MODELS;
+
+/**
+ * How a top-level create is checked:
+ *  - all-properties: only users with access to every property (new properties);
+ *  - company: companyId is forced to the caller's company;
+ *  - property: propertyId must be one the caller can access (companyId forced when the model has one);
+ *  - parent: never created directly; write it nested under its scoped parent
+ *    (e.g. `scopedDb.invoice.update({ where, data: { adjustments: { create } } })`).
+ */
+export const CREATE_RULES: Record<ScopedModel, "all-properties" | "company" | "property" | "parent"> = {
+  Property: "all-properties",
+  Unit: "property",
+  UnitRate: "parent",
+  Tenant: "company",
+  Lease: "property",
+  LeaseTenant: "parent",
+  Occupant: "parent",
+  DepositSettlement: "parent",
+  DepositDeduction: "parent",
+  Invoice: "property",
+  InvoiceLine: "parent",
+  InvoiceAdjustment: "parent",
+};
+
+/** Models with a companyId column that creates must set to the caller's company. */
+export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice"]);
 
 /** Models that hold no property data, or are only touched by auth/admin code with its own checks. */
 export const GLOBAL_MODELS = [
@@ -35,6 +88,7 @@ export const GLOBAL_MODELS = [
   "PropertyAccess",
   "AuditLog",
   "OutboundEmail",
+  "Counter",
 ] as const;
 
 export function isScopedModel(model: string): model is ScopedModel {
@@ -48,7 +102,7 @@ export function withScope(where: Where | undefined, scope: Where): Where {
   return { ...existing, AND: [...and, scope] };
 }
 
-/** Extract the target propertyId from a Unit create/update payload, if it sets one. */
+/** Extract the target propertyId from a create/update payload, if it sets one. */
 export function targetPropertyId(data: unknown): string | undefined {
   if (!data || typeof data !== "object") return undefined;
   const d = data as Record<string, unknown>;
@@ -56,7 +110,7 @@ export function targetPropertyId(data: unknown): string | undefined {
   const rel = d.property as { connect?: { id?: unknown } } | undefined;
   if (rel && typeof rel === "object") {
     if (rel.connect && typeof rel.connect.id === "string") return rel.connect.id;
-    return "__nested_property_write__"; // create/connectOrCreate through a unit: never allowed
+    return "__nested_property_write__"; // create/connectOrCreate through a child: never allowed
   }
   return undefined;
 }

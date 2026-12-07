@@ -30,6 +30,41 @@ const CONFIGS: Record<string, Record<string, Config>> = {
     unavailable: { label: "Unavailable", variant: "secondary" },
     archived: { label: "Archived", variant: "secondary" },
   },
+  property: {
+    active: { label: "Active", tone: "green" },
+    archived: { label: "Archived", variant: "secondary" },
+  },
+  tenant: {
+    active: { label: "Active", tone: "green" },
+    inactive: { label: "Inactive", variant: "secondary" },
+    archived: { label: "Archived", variant: "secondary" },
+  },
+  lease: {
+    active: { label: "Active", tone: "green" },
+    expired: { label: "Expired", variant: "secondary" },
+    terminated: { label: "Terminated", variant: "secondary" },
+    renewed: { label: "Renewed", tone: "blue" },
+  },
+  rent: {
+    paid: { label: "Paid", tone: "green" },
+    partial: { label: "Partial", tone: "blue" },
+    overdue: { label: "Overdue", tone: "red" },
+    due: { label: "Due", tone: "amber" },
+    due_today: { label: "Due Today", tone: "amber" },
+    due_soon: { label: "Due Soon", tone: "blue" },
+  },
+  invoice: {
+    pending: { label: "Pending", tone: "amber" },
+    partial: { label: "Partial", tone: "blue" },
+    overdue: { label: "Overdue", tone: "red" },
+    paid: { label: "Paid", tone: "green" },
+    upcoming: { label: "Upcoming", variant: "outline" },
+    void: { label: "Void", variant: "secondary" },
+  },
+  settlement: {
+    draft: { label: "Draft", tone: "amber" },
+    settled: { label: "Settled", tone: "green" },
+  },
 };
 
 export function StatusBadge({ domain, value, className }: { domain: keyof typeof CONFIGS; value: string; className?: string }) {

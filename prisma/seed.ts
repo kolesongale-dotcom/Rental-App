@@ -9,12 +9,16 @@ import { hash } from "@node-rs/argon2";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { SYSTEM_ROLES } from "../src/lib/permissions/catalog";
+import { addDays, addMonths, endOfMonth, startOfMonth, todayIn, toDb, withDay, type ISODate } from "../src/lib/dates";
+import { rentSchedule, type LeaseTerms } from "../src/lib/leases/schedule";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
 async function main() {
-  if (await db.company.findFirst()) {
-    console.info("seed: company exists, skipping");
+  const existing = await db.company.findFirst();
+  if (existing) {
+    console.info("seed: company exists, skipping base data");
+    await seedLongTerm(existing.id);
     return;
   }
   const password = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
@@ -148,11 +152,113 @@ async function main() {
   await user("staff@example.com", "Tom Reyes", "staff", [maple.id, shore.id]);
   await user("dana@example.com", "Dana Kim", "staff", [shore.id], "invited");
 
+  await seedLongTerm(company.id);
+
   console.info(
     `seed: created company, 4 properties (3 long-term + 3 short-term units) and 5 users.\n` +
       `      Sign in as owner@example.com, admin@example.com, manager@example.com or staff@example.com` +
       (process.env.SEED_PASSWORD ? " with SEED_PASSWORD." : ` with password: ${password}`),
   );
+}
+
+/** Number like INV-2026-0001 from the per-company counter (same scheme as the app). */
+async function nextNumber(companyId: string, kind: "lease" | "invoice", year: number) {
+  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { leasePrefix: true, invoicePrefix: true } });
+  const [{ value }] = await db.$queryRaw<{ value: number }[]>`
+    INSERT INTO "Counter" ("companyId", "key", "value") VALUES (${companyId}, ${kind + ":" + year}, 1)
+    ON CONFLICT ("companyId", "key") DO UPDATE SET "value" = "Counter"."value" + 1 RETURNING "value"`;
+  return `${kind === "lease" ? c.leasePrefix : c.invoicePrefix}-${year}-${String(value).padStart(4, "0")}`;
+}
+
+/**
+ * Long-term demo data: asking rents, tenants, two active leases and their rent
+ * invoices (same schedule and horizon as the app: end of the month two months
+ * ahead). Runs once: skipped when any tenant exists. Names are made up.
+ */
+async function seedLongTerm(companyId: string) {
+  if (await db.tenant.findFirst({ where: { companyId } })) return;
+  const units = await db.unit.findMany({ where: { kind: "long_term", property: { companyId } }, include: { property: true } });
+  const unit = (slug: string) => units.find((u) => u.slug === slug);
+  const unitA = unit("unit-a");
+  const unitB = unit("unit-b");
+  const house = unit("main-house");
+  if (!unitA || !unitB || !house) return;
+  const today = todayIn("America/New_York");
+  const year = Number(today.slice(0, 4));
+
+  const rate = (unitId: string, amountCents: number) =>
+    db.unitRate.create({ data: { unitId, amountCents, interval: "month", intervalCount: 1, effectiveFrom: toDb(addMonths(startOfMonth(today), -12)) } });
+  await rate(unitA.id, 145000);
+  await rate(unitB.id, 145000);
+  await rate(house.id, 240000);
+
+  const tenant = (firstName: string, lastName: string, phone: string, email: string) =>
+    db.tenant.create({ data: { companyId, firstName, lastName, phone, email } });
+  const avery = await tenant("Avery", "Nolan", "(717) 555-0131", "avery.nolan@example.com");
+  const jordan = await tenant("Jordan", "Nolan", "(717) 555-0132", "jordan.nolan@example.com");
+  const sam = await tenant("Sam", "Whitfield", "(215) 555-0177", "sam.whitfield@example.com");
+  await tenant("Riley", "Ortiz", "(609) 555-0190", "riley.ortiz@example.com"); // applicant, no lease yet
+
+  const lease = async (u: NonNullable<typeof unitA>, tenantIds: string[], terms: LeaseTerms, depositCents: number) => {
+    const l = await db.lease.create({
+      data: {
+        companyId,
+        propertyId: u.propertyId,
+        unitId: u.id,
+        reference: await nextNumber(companyId, "lease", year),
+        primaryTenantId: tenantIds[0],
+        startDate: toDb(terms.startDate),
+        endDate: toDb(terms.endDate),
+        rentCents: terms.rentCents,
+        billingInterval: terms.interval,
+        billingCount: terms.count,
+        billingStrategy: terms.strategy,
+        dueDay: terms.dueDay,
+        prorate: terms.prorate,
+        depositCents,
+        depositReceivedOn: toDb(terms.startDate),
+        paymentLinkUrl: "https://example.com/pay/rentals",
+        tenants: { create: tenantIds.map((tenantId, i) => ({ tenantId, isPrimary: i === 0 })) },
+      },
+    });
+    await db.unit.update({ where: { id: u.id }, data: { status: "occupied" } });
+    for (const p of rentSchedule(terms, endOfMonth(addMonths(today, 2)))) {
+      await db.invoice.create({
+        data: {
+          companyId,
+          propertyId: u.propertyId,
+          leaseId: l.id,
+          number: await nextNumber(companyId, "invoice", year),
+          kind: "rent",
+          periodStart: toDb(p.periodStart),
+          periodEnd: toDb(p.periodEnd),
+          issueDate: toDb(today),
+          dueDate: toDb(p.dueDate),
+          totalCents: p.amountCents,
+          paymentLinkUrl: l.paymentLinkUrl,
+          lines: { create: [{ kind: "rent", description: p.description, amountCents: p.amountCents }] },
+        },
+      });
+    }
+  };
+
+  const monthStart: ISODate = startOfMonth(today);
+  // Maple Street Unit A: two co-tenants, one-year lease that started this month.
+  await lease(
+    unitA,
+    [avery.id, jordan.id],
+    { startDate: monthStart, endDate: addDays(addMonths(monthStart, 12), -1), rentCents: 145000, interval: "month", count: 1, strategy: "advance", dueDay: 5, prorate: true },
+    145000,
+  );
+  // Cedar Lane: whole house, month-to-month, moved in mid last month (prorated first invoice).
+  await lease(
+    house,
+    [sam.id],
+    { startDate: withDay(addMonths(monthStart, -1), 15), endDate: null, rentCents: 240000, interval: "month", count: 1, strategy: "advance", dueDay: 1, prorate: true },
+    240000,
+  );
+  await db.unit.update({ where: { id: unitB.id }, data: { status: "available" } });
+  console.info("seed: added long-term demo data (4 tenants, 2 leases, rent invoices).");
 }
 
 main()

@@ -35,6 +35,10 @@ model Company {
   properties  Property[]
   invitations Invitation[]
   auditLogs   AuditLog[]
+  tenants     Tenant[]
+  leases      Lease[]
+  invoices    Invoice[]
+  counters    Counter[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -215,13 +219,16 @@ model Property {
   city      String
   state     String         @db.Char(2)
   zip       String
+  phone     String?
   notes     String?
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
   deletedAt DateTime?
 
-  units  Unit[]
-  access PropertyAccess[]
+  units    Unit[]
+  access   PropertyAccess[]
+  leases   Lease[]
+  invoices Invoice[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -253,12 +260,281 @@ model Unit {
   squareFeet         Int?
   floorLabel         String?
   isWholeProperty    Boolean    @default(false)
+  description        String?
+  notes              String?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
   deletedAt          DateTime?
 
+  rates  UnitRate[]
+  leases Lease[]
+
   @@unique([propertyId, slug])
   @@index([propertyId])
+}
+
+// ───────────────────────── Long-term: rates, tenants, leases ─────────────────────────
+
+enum BillingInterval {
+  month
+  week
+  year
+}
+
+enum BillingStrategy {
+  advance
+  arrears
+}
+
+/**
+ * Asking rent for a long-term unit (OpenKOS unit rates, USD only). The open-ended row is the current one.
+ */
+model UnitRate {
+  id            String          @id @default(cuid())
+  unitId        String
+  unit          Unit            @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  amountCents   Int
+  interval      BillingInterval @default(month)
+  intervalCount Int             @default(1)
+  effectiveFrom DateTime        @db.Date
+  effectiveTo   DateTime?       @db.Date
+  note          String?
+  createdById   String?
+  createdAt     DateTime        @default(now())
+
+  @@index([unitId, effectiveFrom])
+}
+
+model Tenant {
+  id                    String    @id @default(cuid())
+  companyId             String
+  company               Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  firstName             String
+  lastName              String
+  email                 String?
+  phone                 String?
+  dateOfBirth           DateTime? @db.Date
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  notes                 String?
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  deletedAt             DateTime?
+
+  leaseLinks    LeaseTenant[]
+  primaryLeases Lease[]       @relation("PrimaryTenant")
+
+  @@index([companyId, lastName])
+}
+
+enum LeaseStatus {
+  active
+  expired
+  terminated
+  renewed
+}
+
+model Lease {
+  id                String          @id @default(cuid())
+  companyId         String
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId        String
+  property          Property        @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId            String
+  unit              Unit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  reference         String
+  primaryTenantId   String
+  primaryTenant     Tenant          @relation("PrimaryTenant", fields: [primaryTenantId], references: [id], onDelete: Restrict)
+  startDate         DateTime        @db.Date
+  endDate           DateTime?       @db.Date
+  rentCents         Int
+  billingInterval   BillingInterval @default(month)
+  billingCount      Int             @default(1)
+  billingStrategy   BillingStrategy @default(advance)
+  dueDay            Int             @default(1)
+  prorate           Boolean         @default(true)
+  depositCents      Int             @default(0)
+  depositReceivedOn DateTime?       @db.Date
+  paymentLinkUrl    String?
+  status            LeaseStatus     @default(active)
+  previousLeaseId   String?         @unique
+  previousLease     Lease?          @relation("Renewal", fields: [previousLeaseId], references: [id], onDelete: Restrict)
+  nextLease         Lease?          @relation("Renewal")
+  terminationDate   DateTime?       @db.Date
+  moveOutReason     String?
+  notes             String?
+  createdById       String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  tenants           LeaseTenant[]
+  occupants         Occupant[]
+  invoices          Invoice[]
+  depositSettlement DepositSettlement?
+
+  @@unique([companyId, reference])
+  @@index([companyId, status])
+  @@index([propertyId])
+  @@index([unitId])
+}
+
+model LeaseTenant {
+  leaseId   String
+  lease     Lease    @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@id([leaseId, tenantId])
+  @@index([tenantId])
+}
+
+/**
+ * Household members who live in the unit but do not sign the lease.
+ */
+model Occupant {
+  id           String   @id @default(cuid())
+  leaseId      String
+  lease        Lease    @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  name         String
+  relationship String?
+  createdAt    DateTime @default(now())
+
+  @@index([leaseId])
+}
+
+enum SettlementStatus {
+  draft
+  settled
+}
+
+model DepositSettlement {
+  id              String           @id @default(cuid())
+  leaseId         String           @unique
+  lease           Lease            @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  status          SettlementStatus @default(draft)
+  heldCents       Int
+  refundCents     Int
+  settledOn       DateTime         @db.Date
+  refundReference String?
+  notes           String?
+  settledById     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  deductions DepositDeduction[]
+}
+
+model DepositDeduction {
+  id           String            @id @default(cuid())
+  settlementId String
+  settlement   DepositSettlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  reason       String
+  description  String?
+  amountCents  Int
+
+  @@index([settlementId])
+}
+
+// ───────────────────────── Long-term: invoices (append-only) ─────────────────────────
+
+enum InvoiceStatus {
+  pending
+  partial
+  paid
+  void
+}
+
+enum InvoiceKind {
+  rent
+  manual
+}
+
+/**
+ * Money rows are append-only (brief §8.5). Amounts never change after insert:
+ * corrections are InvoiceAdjustment rows, cancellation is status=void.
+ * totalCents and paidCents are caches recomputed from lines + adjustments and
+ * confirmed payment allocations. DB triggers enforce this (migration).
+ */
+model Invoice {
+  id             String        @id @default(cuid())
+  companyId      String
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId     String
+  property       Property      @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  leaseId        String
+  lease          Lease         @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  number         String
+  kind           InvoiceKind   @default(rent)
+  periodStart    DateTime?     @db.Date
+  periodEnd      DateTime?     @db.Date
+  issueDate      DateTime      @db.Date
+  dueDate        DateTime      @db.Date
+  status         InvoiceStatus @default(pending)
+  totalCents     Int
+  paidCents      Int           @default(0)
+  paymentLinkUrl String?
+  memo           String?
+  voidedAt       DateTime?
+  voidReason     String?
+  voidedById     String?
+  createdById    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  lines       InvoiceLine[]
+  adjustments InvoiceAdjustment[]
+
+  @@unique([companyId, number])
+  @@unique([leaseId, periodStart])
+  @@index([companyId, status, dueDate])
+  @@index([propertyId])
+}
+
+enum InvoiceLineKind {
+  rent
+  late_fee
+  fee
+  other
+}
+
+model InvoiceLine {
+  id          String          @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  kind        InvoiceLineKind
+  description String
+  amountCents Int
+  position    Int             @default(0)
+  createdAt   DateTime        @default(now())
+
+  @@index([invoiceId])
+}
+
+model InvoiceAdjustment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amountCents Int // + charge, - credit
+  reason      String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([invoiceId])
+}
+
+/**
+ * Per-company sequences (lease and invoice numbers).
+ */
+model Counter {
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  key       String
+  value     Int     @default(0)
+
+  @@id([companyId, key])
 }
 
 // ───────────────────────── Audit and mail ─────────────────────────

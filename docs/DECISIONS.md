@@ -82,3 +82,28 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-033 · Security settings.** Passwords: argon2id (19 MiB, t=2), at least 10 characters. Login: 30 attempts / 15 min per IP, 10 / 15 min per email, account lock 15 min after 10 wrong passwords, same error for unknown email and wrong password. Sessions: random 256-bit token in an httpOnly, SameSite=Lax cookie (`Secure` in production), only an HMAC of it stored; 12 hours, or 30 days with "Remember me". Reset links: 60 minutes, single use, sign out all devices. Invites: 7 days, single use. Mutating JSON API routes require same-origin `Origin` + `application/json` (server actions use Next's built-in origin check). Every sensitive action writes an audit row.
 
 **D-034 · Invitation model.** Inviting creates the user (status `invited`), their membership, role and property access right away; the `Invitation` row only holds the token. So invited people show in the Users list with "Invite pending" (as in OpenKOS) and their access can be edited before they accept.
+
+## Phase 2, slice 1: leases and invoices (2026-12-07)
+
+**D-035 · Money and lease rules enforced by the database, not only the app.**
+- One active lease per unit (partial unique index). Extra people join that lease as co-tenants (OpenKOS behavior); a tenant can be on only one active lease.
+- Invoice lines and adjustments can never be edited or deleted; invoices can never be deleted; an invoice's number, lease, period and dates can't change; a void invoice can't be reopened (triggers).
+- An invoice's stored total must equal its lines plus adjustments when each transaction commits (deferred constraint trigger). A follow-up migration (`20261207030000_fix_invoice_total_check`) fixed a bug in the first version of this trigger that the new tests caught; no data was affected.
+- Rent generation is idempotent: one rent invoice per (lease, period start), a per-lease lock, and voided periods are never re-billed.
+
+**D-036 · Rent schedule.** Periods follow calendar months (or weeks/years; every 1–12). A lease that starts or ends mid-month is **prorated by default** (rent × days lived ÷ days in the period), with a per-lease switch. With the switch off we keep OpenKOS's rule (a start after the due day begins billing next month). Weekly leases step by whole weeks (OpenKOS's weekly math drifted). OpenKOS's "daily" interval is dropped (no daily long-term rent in PA/NJ use). Arrears billing follows OpenKOS (due one period later).
+
+**D-037 · Lease lifecycle.**
+- End date is optional: no end date = month-to-month. A daily job marks fixed-term leases past their end date **Expired** (OpenKOS never set it); the unit stays occupied until staff record the move-out.
+- **Renew** needs an end date; the new lease starts the day after the old one ends, for N months/years, at the new rent; an overdue balance must be confirmed ("I understand, renew anyway").
+- **Move out** ends the lease on the move-out date (status Terminated), voids unpaid invoices for periods after that date, and frees the unit. No automatic refund of the current period; staff add a credit if they want to.
+- **Move to another unit**: the tenants join the target's lease, or a new lease starts there the day after the move-out or after the last period already billed, whichever is later, so no day is billed twice. The deposit moves with them.
+- **Deposit settlement** (after move-out): itemized deductions (capped at the deposit), refund = deposit − deductions, saved as a draft or marked settled (final). PA and NJ require an itemized list within 30 days; the sheet says so.
+
+**D-038 · Deposit on renewal is always carried forward.** OpenKOS's renew sheet asks how to handle the deposit (carry forward / refund and collect new / forfeit), but its own code ignores the answer and always copies the deposit. We drop the question and carry it forward; the deposit is settled once, at the final move-out. *Proposal: tell us if you want the other options to really work.*
+
+**D-039 · Invoices.** Numbers `INV-2026-0001`, leases `LSE-2026-0001` (per-company counters, prefixes in company settings). Rent invoices are created up to the end of the month two months ahead (OpenKOS horizon), right after a lease is created, renewed or moved, and by the daily job. Stored status is Pending / Partial / Paid / Void; **Overdue** and **Upcoming** are shown from the dates. Changes are adjustments: a charge (e.g. late fee) or a credit (e.g. discount), never below what's been paid. Void only before any payment, with a reason. One-off invoices (repairs, utilities, fees) can be created on a lease. Each invoice carries the lease's pasted payment link (D-020); changing the link on the lease updates unpaid invoices that still show the old one.
+
+**D-040 · Tenants and units, U.S. version.** Tenants have first/last name, phone (stored as (555) 555-5555), email, date of birth, emergency contact; no ID-card fields. Unit occupancy follows leases: "Occupied" can't be picked by hand and a leased unit can only be switched to Maintenance. A whole-property unit can't be leased while another unit in the property is, and the reverse. Units under Maintenance or Unavailable can't be leased. Units, tenants and properties are archived (restorable), never deleted, and can't be archived while on an active lease. Asking rent per unit has a dated history and pre-fills new leases; a lease keeps its own rent.
+
+**D-041 · Collection queue.** `/lt/invoices` opens on what still needs collecting (Overdue, Pending, Partial). OpenKOS's tabs (Due today, Pending review, ...) map to the status filter; "Pending review" arrives with payments.

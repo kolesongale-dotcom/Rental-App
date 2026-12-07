@@ -3,7 +3,10 @@
 // endpoint is harmless.
 const port = process.env.PORT || 3000;
 const secret = process.env.CRON_SECRET;
-const JOBS = [{ name: "cleanup", everyMinutes: 60 }];
+const JOBS = [
+  { name: "cleanup", everyMinutes: 60 },
+  { name: "invoices", everyMinutes: 60 }, // idempotent; hourly so a restart never misses a day
+];
 
 async function run(name) {
   try {

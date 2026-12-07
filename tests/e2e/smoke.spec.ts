@@ -50,7 +50,7 @@ test("manager limited to one property: no Admin, other property is a 404", async
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Long-Term Rentals", "Short-Term Rentals"]);
 
   await page.goto("/lt/properties");
-  await expect(page.getByRole("link", { name: "Maple Street Duplex" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Maple Street Duplex", exact: true })).toBeVisible();
   await expect(page.getByText("Cedar Lane House")).toHaveCount(0);
 
   // Find another property's id through the owner's API session, then try it as the manager.

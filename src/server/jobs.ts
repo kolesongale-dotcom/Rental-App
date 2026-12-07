@@ -1,10 +1,11 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { expireLeases, generateAllInvoices } from "./lt/invoice-engine";
 
 /**
  * Scheduled jobs. Each takes a Postgres advisory lock so two runners (cron
  * endpoint + in-container timer, or two replicas) never overlap, and each is
- * idempotent. Later phases add rent invoices, reminders, etc.
+ * idempotent (running twice never double-bills: unique invoice keys + per-lease locks).
  */
 export const JOBS = {
   cleanup: async () => {
@@ -15,6 +16,12 @@ export const JOBS = {
       db.rateLimit.deleteMany({ where: { windowEnd: { lt: now } } }),
     ]);
     return { sessions: sessions.count, resets: resets.count, rateLimits: limits.count };
+  },
+  /** Daily (01:00 in OpenKOS): expire ended leases, then create rent invoices up to the horizon. */
+  invoices: async () => {
+    const expired = await expireLeases();
+    const { created, leases } = await generateAllInvoices();
+    return { expiredLeases: expired, invoicesCreated: created, activeLeases: leases };
   },
 } as const;
 
@@ -33,5 +40,5 @@ export async function runJob(name: JobName) {
     if (!locked) return { skipped: true as const };
     const result = await JOBS[name]();
     return { skipped: false as const, result };
-  }, { timeout: 60_000 });
+  }, { timeout: 300_000 });
 }

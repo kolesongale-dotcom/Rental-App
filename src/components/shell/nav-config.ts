@@ -1,7 +1,10 @@
 import {
   Building2,
   CalendarCheck,
+  FileText,
   LayoutGrid,
+  Receipt,
+  UserRound,
   ScrollText,
   ShieldCheck,
   Users,
@@ -22,8 +25,16 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
     sections: [
       { title: "OVERVIEW", items: [{ title: "Dashboard", href: "/lt", icon: LayoutGrid, exact: true }] },
       {
+        title: "DAILY OPERATIONS",
+        items: [{ title: "Invoices", href: "/lt/invoices", icon: Receipt, permission: "invoices.view" }],
+      },
+      {
         title: "PORTFOLIO",
-        items: [{ title: "Properties", href: "/lt/properties", icon: Building2, permission: "properties.view" }],
+        items: [
+          { title: "Properties", href: "/lt/properties", icon: Building2, permission: "properties.view" },
+          { title: "Leases", href: "/lt/leases", icon: FileText, permission: "leases.view" },
+          { title: "Tenants", href: "/lt/tenants", icon: UserRound, permission: "tenants.view" },
+        ],
       },
     ],
   },

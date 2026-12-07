@@ -1,0 +1,170 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getStaffContext } from "@/lib/auth/session";
+import { UnauthenticatedError } from "@/lib/permissions/context";
+import { requestMeta } from "@/lib/request";
+import { toFormState } from "@/server/action-result";
+import type { FormState } from "@/server/validation";
+import {
+  archiveProperty,
+  createProperty,
+  createUnit,
+  deleteUnit,
+  restoreProperty,
+  restoreUnit,
+  setUnitRate,
+  updateProperty,
+  updateUnit,
+} from "@/server/portfolio";
+import { archiveTenant, createTenant, restoreTenant, updateTenant } from "@/server/lt/tenants";
+import { createLease, moveOutLease, renewLease, settleDeposit, updateLease } from "@/server/lt/leases";
+import { adjustInvoice, createManualInvoice, voidInvoice } from "@/server/lt/invoices";
+
+/**
+ * Long-term module server actions. Each one checks the session, validates
+ * ids with zod, and hands the input to a service that validates it with its
+ * own zod schema, checks the permission and property scope, and audits.
+ */
+
+const id = z.string().min(1).max(50);
+const plain = z.record(z.string(), z.unknown());
+
+async function session() {
+  const ctx = await getStaffContext();
+  if (!ctx) throw new UnauthenticatedError();
+  const { ip } = await requestMeta();
+  return { ctx, ip };
+}
+
+async function run(message: string, fn: (s: Awaited<ReturnType<typeof session>>) => Promise<string | void>): Promise<FormState> {
+  try {
+    const s = await session();
+    const newId = await fn(s);
+    revalidatePath("/lt", "layout");
+    return { ok: true, message, values: newId ? { id: newId } : undefined };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+// ── Properties ──
+export async function savePropertyAction(propertyId: string | null, input: unknown) {
+  return run(propertyId ? "Property updated." : "Property created.", async ({ ctx, ip }) => {
+    const data = plain.parse(input) as never;
+    if (propertyId) await updateProperty(ctx, id.parse(propertyId), data, ip);
+    else return (await createProperty(ctx, data, ip)).id;
+  });
+}
+
+export async function propertyStatusAction(propertyId: string, op: "archive" | "restore") {
+  return run(op === "archive" ? "Property archived." : "Property restored.", async ({ ctx, ip }) => {
+    if (op === "archive") await archiveProperty(ctx, id.parse(propertyId), ip);
+    else await restoreProperty(ctx, id.parse(propertyId), ip);
+  });
+}
+
+// ── Units ──
+export async function saveUnitAction(propertyId: string, unitId: string | null, input: unknown) {
+  return run(unitId ? "Unit updated." : "Unit created.", async ({ ctx, ip }) => {
+    const data = plain.parse(input) as never;
+    if (unitId) await updateUnit(ctx, id.parse(propertyId), id.parse(unitId), data, ip);
+    else return (await createUnit(ctx, id.parse(propertyId), data, ip)).id;
+  });
+}
+
+export async function unitStatusAction(propertyId: string, unitId: string, op: "delete" | "restore") {
+  return run(op === "delete" ? "Unit archived." : "Unit restored.", async ({ ctx, ip }) => {
+    if (op === "delete") await deleteUnit(ctx, id.parse(propertyId), id.parse(unitId), ip);
+    else await restoreUnit(ctx, id.parse(propertyId), id.parse(unitId), ip);
+  });
+}
+
+export async function setUnitRateAction(propertyId: string, unitId: string, input: unknown) {
+  return run("Asking rent updated.", async ({ ctx, ip }) => {
+    await setUnitRate(ctx, id.parse(propertyId), id.parse(unitId), plain.parse(input) as never, ip);
+  });
+}
+
+// ── Tenants ──
+export async function saveTenantAction(tenantId: string | null, input: unknown) {
+  return run(tenantId ? "Tenant updated." : "Tenant created.", async ({ ctx, ip }) => {
+    const data = plain.parse(input) as never;
+    if (tenantId) await updateTenant(ctx, id.parse(tenantId), data, ip);
+    else return (await createTenant(ctx, data, ip)).id;
+  });
+}
+
+export async function tenantStatusAction(tenantId: string, op: "archive" | "restore") {
+  return run(op === "archive" ? "Tenant archived." : "Tenant restored.", async ({ ctx, ip }) => {
+    if (op === "archive") await archiveTenant(ctx, id.parse(tenantId), ip);
+    else await restoreTenant(ctx, id.parse(tenantId), ip);
+  });
+}
+
+// ── Leases ──
+export async function createLeaseAction(input: unknown): Promise<FormState> {
+  try {
+    const { ctx, ip } = await session();
+    const r = await createLease(ctx, plain.parse(input) as never, ip);
+    revalidatePath("/lt", "layout");
+    return {
+      ok: true,
+      message: r.joined ? "Tenant added to the existing lease." : `Lease created. ${r.created} invoice${r.created === 1 ? "" : "s"} generated.`,
+      values: { id: r.leaseId },
+    };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+export async function updateLeaseAction(leaseId: string, input: unknown) {
+  return run("Lease updated.", async ({ ctx, ip }) => {
+    await updateLease(ctx, id.parse(leaseId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function renewLeaseAction(leaseId: string, input: unknown) {
+  return run("Lease renewed.", async ({ ctx, ip }) => (await renewLease(ctx, id.parse(leaseId), plain.parse(input) as never, ip)).leaseId);
+}
+
+export async function moveOutLeaseAction(leaseId: string, input: unknown): Promise<FormState> {
+  try {
+    const { ctx, ip } = await session();
+    const r = await moveOutLease(ctx, id.parse(leaseId), plain.parse(input) as never, ip);
+    revalidatePath("/lt", "layout");
+    const voided = r.voided ? ` ${r.voided} future invoice${r.voided === 1 ? " was" : "s were"} voided.` : "";
+    return {
+      ok: true,
+      message: (r.newLeaseId ? "Tenant moved to the new unit." : "Move-out recorded.") + voided,
+      values: r.newLeaseId ? { id: r.newLeaseId } : undefined,
+    };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+export async function settleDepositAction(leaseId: string, input: unknown) {
+  const finalize = plain.safeParse(input).data?.finalize === true;
+  return run(finalize ? "Deposit settled." : "Draft saved.", async ({ ctx, ip }) => {
+    await settleDeposit(ctx, id.parse(leaseId), plain.parse(input) as never, ip);
+  });
+}
+
+// ── Invoices ──
+export async function adjustInvoiceAction(invoiceId: string, input: unknown) {
+  return run("Adjustment added.", async ({ ctx, ip }) => {
+    await adjustInvoice(ctx, id.parse(invoiceId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function voidInvoiceAction(invoiceId: string, input: unknown) {
+  return run("Invoice voided.", async ({ ctx, ip }) => {
+    await voidInvoice(ctx, id.parse(invoiceId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function createManualInvoiceAction(input: unknown) {
+  return run("Invoice created.", async ({ ctx, ip }) => (await createManualInvoice(ctx, plain.parse(input) as never, ip)).id);
+}
