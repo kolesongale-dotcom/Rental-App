@@ -73,6 +73,18 @@ const CONFIGS: Record<string, Record<string, Config>> = {
     overdue: { label: "Overdue", tone: "red" },
     manual: { label: "Sent by staff", variant: "secondary" },
   },
+  ticket: {
+    reported: { label: "Reported", tone: "amber" },
+    in_progress: { label: "In progress", tone: "blue" },
+    resolved: { label: "Resolved", tone: "green" },
+    cancelled: { label: "Cancelled", variant: "secondary" },
+  },
+  priority: {
+    low: { label: "Low", variant: "outline" },
+    medium: { label: "Medium", variant: "secondary" },
+    high: { label: "High", tone: "amber" },
+    urgent: { label: "Urgent", tone: "red" },
+  },
   settlement: {
     draft: { label: "Draft", tone: "amber" },
     settled: { label: "Settled", tone: "green" },

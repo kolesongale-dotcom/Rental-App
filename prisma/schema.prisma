@@ -28,6 +28,7 @@ model Company {
   invoicePrefix String   @default("INV")
   leasePrefix   String   @default("LSE")
   receiptPrefix String   @default("RCT")
+  ticketPrefix  String   @default("MNT")
   /// Rent reminder emails to tenants (D-045). Off until the owner turns them on.
   remindersEnabled    Boolean @default(false)
   reminderDaysBefore  Int     @default(3)
@@ -45,6 +46,7 @@ model Company {
   invoices    Invoice[]
   counters    Counter[]
   payments    Payment[]
+  tickets     MaintenanceTicket[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -236,6 +238,7 @@ model Property {
   leases   Lease[]
   invoices Invoice[]
   payments  Payment[]
+  tickets   MaintenanceTicket[]
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -276,6 +279,7 @@ model Unit {
   rates  UnitRate[]
   leases Lease[]
 
+  tickets     MaintenanceTicket[]
   @@unique([propertyId, slug])
   @@index([propertyId])
 }
@@ -332,6 +336,7 @@ model Tenant {
   leaseLinks    LeaseTenant[]
   primaryLeases Lease[]       @relation("PrimaryTenant")
   payments      Payment[]
+  tickets       MaintenanceTicket[]
 
   @@index([companyId, lastName])
 }
@@ -381,6 +386,7 @@ model Lease {
   invoices          Invoice[]
   payments          Payment[]
   reminders         ReminderLog[]
+  tickets           MaintenanceTicket[]
   depositSettlement DepositSettlement?
 
   @@unique([companyId, reference])
@@ -694,4 +700,60 @@ model ReminderLog {
 
   @@index([invoiceId])
   @@index([leaseId])
+}
+
+// ───────────────────────── Maintenance (Phase 2) ─────────────────────────
+
+enum MaintenancePriority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum MaintenanceStatus {
+  reported
+  in_progress
+  resolved
+  cancelled
+}
+
+/**
+ * A repair or issue (adapted from OpenKOS maintenance_tickets, Apache-2.0).
+ * unitId is null for a common area. blocksUnit puts the unit under
+ * Maintenance until the last blocking ticket is closed.
+ */
+model MaintenanceTicket {
+  id                 String              @id @default(cuid())
+  companyId          String
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId         String
+  property           Property            @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId             String?
+  unit               Unit?               @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  leaseId            String?
+  lease              Lease?              @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  reportedByTenantId String?
+  reportedByTenant   Tenant?             @relation(fields: [reportedByTenantId], references: [id], onDelete: Restrict)
+  reference          String
+  title              String
+  description        String?
+  priority           MaintenancePriority @default(medium)
+  status             MaintenanceStatus   @default(reported)
+  blocksUnit         Boolean             @default(false)
+  assigneeId         String?
+  createdById        String?
+  costCents          Int?
+  resolutionNotes    String?
+  startedAt          DateTime?
+  resolvedAt         DateTime?
+  cancelledAt        DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@unique([companyId, reference])
+  @@index([companyId, status])
+  @@index([propertyId])
+  @@index([unitId])
 }

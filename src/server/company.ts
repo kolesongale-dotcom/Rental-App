@@ -27,12 +27,12 @@ export async function nextCounter(tx: Pick<Tx, "$queryRaw">, companyId: string, 
 }
 
 /** "LSE-2027-0001" style numbers. */
-export async function nextNumber(tx: Pick<Tx, "$queryRaw">, companyId: string, kind: "lease" | "invoice" | "receipt", year: number) {
+export async function nextNumber(tx: Pick<Tx, "$queryRaw">, companyId: string, kind: "lease" | "invoice" | "receipt" | "ticket", year: number) {
   const company = await db.company.findUniqueOrThrow({
     where: { id: companyId },
-    select: { leasePrefix: true, invoicePrefix: true, receiptPrefix: true },
+    select: { leasePrefix: true, invoicePrefix: true, receiptPrefix: true, ticketPrefix: true },
   });
-  const prefix = { lease: company.leasePrefix, invoice: company.invoicePrefix, receipt: company.receiptPrefix }[kind];
+  const prefix = { lease: company.leasePrefix, invoice: company.invoicePrefix, receipt: company.receiptPrefix, ticket: company.ticketPrefix }[kind];
   const n = await nextCounter(tx, companyId, `${kind}:${year}`);
   return `${prefix}-${year}-${String(n).padStart(4, "0")}`;
 }

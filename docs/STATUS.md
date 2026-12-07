@@ -1,6 +1,11 @@
 # Status
 
-## Current phase: 2 (Long-Term), slice 2 of 3 (payments) complete. Waiting for the go-ahead for slice 3 (tenant portal).
+## Current phase: 2 (Long-Term), working toward the third stop (tenant portal). Done in this stretch: maintenance. Next: documents, expenses, dashboard and reports, tenant portal.
+
+### Phase 2: maintenance (2026-12-08)
+- Tickets list (open by default; filters: status, priority, assigned to me / unassigned, property; totals), New Ticket sheet (property, unit or common area, block unit), ticket page (Start, Resolve with notes and cost, Cancel, Assign, Edit, Delete). Nav: Long-Term → Maintenance. (`src/server/lt/maintenance.ts`, `src/app/(staff)/lt/maintenance/`, `src/components/lt/maintenance-sheets.tsx`, `tickets-table.tsx`, migration `20261208010000_maintenance`.)
+- Seed: two demo tickets.
+- Tests: `tests/integration/maintenance.test.ts` (status flow, unit blocked until the last blocking ticket closes, keep blocked, delete frees the unit, input checks, assignment rules, priority sort, isolation for Property B, staff without properties). `npm test`: 130 passed. `tests/e2e/maintenance.spec.ts`: manager reports, starts and resolves a ticket; phone list.
 
 ### Phase 2, slice 2: what was built (2026-12-07)
 | Area | Where |

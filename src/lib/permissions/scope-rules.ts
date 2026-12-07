@@ -47,6 +47,7 @@ export const PROPERTY_SCOPED_MODELS = {
   Payment: byProperty,
   PaymentAllocation: (ctx: Ctx): Where => ({ payment: byProperty(ctx) }),
   ReminderLog: (ctx: Ctx): Where => ({ lease: byProperty(ctx) }),
+  MaintenanceTicket: byProperty,
 } as const;
 
 export type ScopedModel = keyof typeof PROPERTY_SCOPED_MODELS;
@@ -75,10 +76,11 @@ export const CREATE_RULES: Record<ScopedModel, "all-properties" | "company" | "p
   Payment: "property",
   PaymentAllocation: "parent",
   ReminderLog: "parent",
+  MaintenanceTicket: "property",
 };
 
 /** Models with a companyId column that creates must set to the caller's company. */
-export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment"]);
+export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket"]);
 
 /** Models that hold no property data, or are only touched by auth/admin code with its own checks. */
 export const GLOBAL_MODELS = [

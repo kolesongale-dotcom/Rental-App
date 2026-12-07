@@ -20,6 +20,7 @@ async function main() {
     console.info("seed: company exists, skipping base data");
     await seedLongTerm(existing.id);
     await seedPayments(existing.id);
+    await seedMaintenance(existing.id);
     return;
   }
   const password = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
@@ -155,6 +156,7 @@ async function main() {
 
   await seedLongTerm(company.id);
   await seedPayments(company.id);
+  await seedMaintenance(company.id);
 
   console.info(
     `seed: created company, 4 properties (3 long-term + 3 short-term units) and 5 users.\n` +
@@ -164,12 +166,12 @@ async function main() {
 }
 
 /** Number like INV-2026-0001 from the per-company counter (same scheme as the app). */
-async function nextNumber(companyId: string, kind: "lease" | "invoice" | "receipt", year: number) {
-  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { leasePrefix: true, invoicePrefix: true, receiptPrefix: true } });
+async function nextNumber(companyId: string, kind: "lease" | "invoice" | "receipt" | "ticket", year: number) {
+  const c = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { leasePrefix: true, invoicePrefix: true, receiptPrefix: true, ticketPrefix: true } });
   const [{ value }] = await db.$queryRaw<{ value: number }[]>`
     INSERT INTO "Counter" ("companyId", "key", "value") VALUES (${companyId}, ${kind + ":" + year}, 1)
     ON CONFLICT ("companyId", "key") DO UPDATE SET "value" = "Counter"."value" + 1 RETURNING "value"`;
-  return `${{ lease: c.leasePrefix, invoice: c.invoicePrefix, receipt: c.receiptPrefix }[kind]}-${year}-${String(value).padStart(4, "0")}`;
+  return `${{ lease: c.leasePrefix, invoice: c.invoicePrefix, receipt: c.receiptPrefix, ticket: c.ticketPrefix }[kind]}-${year}-${String(value).padStart(4, "0")}`;
 }
 
 /**
@@ -311,6 +313,43 @@ async function seedPayments(companyId: string) {
     n++;
   }
   if (n) console.info(`seed: added ${n} demo payment${n === 1 ? "" : "s"}.`);
+}
+
+/** Demo tickets: a leak in an occupied unit (in progress) and a common-area light (reported). Runs once. */
+async function seedMaintenance(companyId: string) {
+  if (await db.maintenanceTicket.findFirst({ where: { companyId } })) return;
+  const year = Number(todayIn("America/New_York").slice(0, 4));
+  const lease = await db.lease.findFirst({ where: { companyId, status: "active" }, orderBy: { reference: "asc" } });
+  const owner = await db.membership.findFirst({ where: { companyId, role: { key: "owner" } }, select: { userId: true } });
+  if (!lease) return;
+  await db.maintenanceTicket.create({
+    data: {
+      companyId,
+      propertyId: lease.propertyId,
+      unitId: lease.unitId,
+      leaseId: lease.id,
+      reference: await nextNumber(companyId, "ticket", year),
+      title: "Kitchen faucet dripping",
+      description: "Tenant reports a steady drip from the kitchen faucet, worse at night.",
+      priority: "medium",
+      status: "in_progress",
+      startedAt: new Date(),
+      assigneeId: owner?.userId ?? null,
+      createdById: owner?.userId ?? null,
+    },
+  });
+  await db.maintenanceTicket.create({
+    data: {
+      companyId,
+      propertyId: lease.propertyId,
+      reference: await nextNumber(companyId, "ticket", year),
+      title: "Porch light out",
+      description: "Front porch light doesn't turn on. Check the bulb first, then the switch.",
+      priority: "high",
+      createdById: owner?.userId ?? null,
+    },
+  });
+  console.info("seed: added 2 demo maintenance tickets.");
 }
 
 main()

@@ -23,6 +23,7 @@ import { createLease, moveOutLease, renewLease, settleDeposit, updateLease } fro
 import { adjustInvoice, createManualInvoice, voidInvoice } from "@/server/lt/invoices";
 import { recordPayment, verifyPayment, voidPayment } from "@/server/lt/payments";
 import { sendInvoiceReminder, updateReminderSettings } from "@/server/lt/reminders";
+import { assignTicket, changeTicketStatus, createTicket, deleteTicket, updateTicket } from "@/server/lt/maintenance";
 
 /**
  * Long-term module server actions. Each one checks the session, validates
@@ -198,5 +199,38 @@ export async function sendReminderAction(invoiceId: string): Promise<FormState> 
 export async function saveReminderSettingsAction(input: unknown) {
   return run("Reminder settings saved.", async ({ ctx, ip }) => {
     await updateReminderSettings(ctx, plain.parse(input) as never, ip);
+  });
+}
+
+// ── Maintenance ──
+export async function saveTicketAction(ticketId: string | null, input: unknown) {
+  return run(ticketId ? "Ticket updated." : "Ticket created.", async ({ ctx, ip }) => {
+    const data = plain.parse(input) as never;
+    if (ticketId) await updateTicket(ctx, id.parse(ticketId), data, ip);
+    else return (await createTicket(ctx, data, ip)).id;
+  });
+}
+
+const STATUS_MESSAGE: Record<string, string> = { in_progress: "Work started.", resolved: "Ticket resolved.", cancelled: "Ticket cancelled." };
+
+export async function ticketStatusAction(ticketId: string, input: unknown): Promise<FormState> {
+  const status = String(plain.parse(input).status ?? "");
+  let released: { name: string; status: string } | null = null;
+  const r = await run(STATUS_MESSAGE[status] ?? "Ticket updated.", async ({ ctx, ip }) => {
+    released = (await changeTicketStatus(ctx, id.parse(ticketId), plain.parse(input) as never, ip)).unitReleased;
+  });
+  const u = released as { name: string; status: string } | null;
+  return r.ok && u ? { ...r, message: `${r.message} ${u.name} is ${u.status} again.` } : r;
+}
+
+export async function assignTicketAction(ticketId: string, input: unknown) {
+  return run("Ticket assigned.", async ({ ctx, ip }) => {
+    await assignTicket(ctx, id.parse(ticketId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function deleteTicketAction(ticketId: string) {
+  return run("Ticket deleted.", async ({ ctx, ip }) => {
+    await deleteTicket(ctx, id.parse(ticketId), ip);
   });
 }

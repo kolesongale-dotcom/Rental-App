@@ -96,3 +96,34 @@ export const PAYMENT_METHOD_FILTER: FilterMeta = {
 /** "Check #1042", "Zelle", ... */
 export const methodText = (p: { method: string; checkNumber?: string | null }) =>
   p.method === "check" && p.checkNumber ? `Check #${p.checkNumber}` : (PAYMENT_METHOD_LABELS[p.method as keyof typeof PAYMENT_METHOD_LABELS] ?? p.method);
+
+export const TICKET_STATUS_FILTER: FilterMeta = {
+  key: "status",
+  label: "Statuses",
+  options: [
+    { value: "reported", label: "Reported" },
+    { value: "in_progress", label: "In progress" },
+    { value: "resolved", label: "Resolved" },
+    { value: "cancelled", label: "Cancelled" },
+  ],
+};
+
+export const TICKET_PRIORITY_FILTER: FilterMeta = {
+  key: "priority",
+  label: "Priorities",
+  options: [
+    { value: "urgent", label: "Urgent" },
+    { value: "high", label: "High" },
+    { value: "medium", label: "Medium" },
+    { value: "low", label: "Low" },
+  ],
+};
+
+export const TICKET_ASSIGNED_FILTER: FilterMeta = {
+  key: "assigned",
+  label: "Assigned",
+  options: [
+    { value: "me", label: "Assigned to me" },
+    { value: "none", label: "Unassigned" },
+  ],
+};

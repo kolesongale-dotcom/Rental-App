@@ -9,6 +9,7 @@ import {
   ScrollText,
   ShieldCheck,
   Users,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -30,6 +31,7 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
         items: [
           { title: "Invoices", href: "/lt/invoices", icon: Receipt, permission: "invoices.view" },
           { title: "Payments", href: "/lt/payments", icon: Banknote, permission: "payments.view" },
+          { title: "Maintenance", href: "/lt/maintenance", icon: Wrench, permission: "maintenance.view" },
         ],
       },
       {

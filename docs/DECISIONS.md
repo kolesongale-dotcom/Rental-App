@@ -141,3 +141,16 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-048 · Payments page.** OpenKOS shows payments only on invoices. `/lt/payments` is a company-wide ledger (filters: status, method, property; search by receipt, tenant, check number or invoice) with "Collected this month" and "Awaiting review" totals. Each lease also has a Payments tab.
 
 **D-049 · Automatic late fees are not in this slice.** Late fees can be added by hand today (Adjust → Charge, or a one-off invoice with a Late fee line). An automatic rule (grace days, flat or percent, once) needs the owner's numbers, and NJ limits late fees for some senior tenants, so it waits for the owner's answer (see STATUS).
+
+## Phase 2: maintenance (2026-12-08)
+
+**D-050 · Maintenance tickets (OpenKOS flow).**
+- A ticket has a property, a unit or "common area", a title, description, priority (low, medium, high, urgent) and a number (`MNT-2026-0001`). It links to the unit's active lease when there is one.
+- Status: Reported → In progress → Resolved, or Cancelled from either open state (same rules as OpenKOS).
+- Assign: anyone with Update can take a ticket; assigning someone else needs Assign. Only active staff who work on that property can be chosen.
+- Delete removes the ticket from lists. The row and the audit log keep the record.
+- The list opens on open tickets. Totals: open, urgent or high, in progress, resolved this month.
+
+**D-051 · Blocking a unit doesn't move the tenant.** OpenKOS's "Block unit" can also move the tenants to another unit and move them back later. We already have Move to Another Unit on the lease (D-037), so blocking only marks the unit Maintenance. The lease and rent carry on. When the last blocking ticket on the unit is resolved, cancelled or deleted, the unit goes back to Occupied or Available. "Keep under Maintenance" overrides that.
+
+**D-052 · Repair cost on a ticket is a note.** The cost recorded on a ticket is for reference. Money spent is recorded under Expenses (next). Photos on tickets come with file uploads (documents step).
