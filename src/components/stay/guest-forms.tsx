@@ -1,0 +1,100 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Send } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { useSubmit } from "@/components/lt/form";
+import { findTripAction, guestMessageAction, reserveAction } from "@/app/stay/actions";
+
+const input = "h-11 w-full rounded-xl border border-[var(--stay-line-strong)] px-3 aria-[invalid=true]:border-[var(--stay-danger)]";
+
+function Field({ id, label, error, hint, optional, children }: { id: string; label: string; error?: string; hint?: string; optional?: boolean; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+        {optional && <span className="font-normal text-[var(--stay-muted)]"> (optional)</span>}
+      </label>
+      {children}
+      {hint && !error && <p className="text-xs text-[var(--stay-muted)]">{hint}</p>}
+      {error && <p id={`${id}-error`} className="text-sm text-[var(--stay-danger)]">{error}</p>}
+    </div>
+  );
+}
+
+const FormError = ({ text }: { text?: string }) => (text ? <p role="alert" className="rounded-xl bg-[var(--stay-danger-soft)] px-3 py-2 text-sm text-[var(--stay-danger)]">{text}</p> : null);
+
+// Adapted from Openfront Rental (MIT): guest checkout.
+export function CheckoutForm({ token, instant }: { token: string; instant: boolean }) {
+  const router = useRouter();
+  const [v, setV] = useState({ firstName: "", lastName: "", email: "", phone: "", guestNotes: "", acceptTerms: false });
+  const set = (k: "firstName" | "lastName" | "email" | "phone" | "guestNotes") => (e: { target: { value: string } }) => setV((p) => ({ ...p, [k]: e.target.value }));
+  const { submit, pending, errors } = useSubmit((r) => router.push(String(r.values?.path)), { quiet: true });
+  const a = (k: string) => ({ "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `${k}-error` : undefined });
+  return (
+    <form noValidate onSubmit={(e) => { e.preventDefault(); submit(() => reserveAction(token, v)); }} className="grid gap-5">
+      <FormError text={errors.form} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="firstName" label="First name" error={errors.firstName}><input id="firstName" autoComplete="given-name" className={input} value={v.firstName} onChange={set("firstName")} {...a("firstName")} /></Field>
+        <Field id="lastName" label="Last name" error={errors.lastName}><input id="lastName" autoComplete="family-name" className={input} value={v.lastName} onChange={set("lastName")} {...a("lastName")} /></Field>
+        <Field id="email" label="Email" error={errors.email} hint="Your confirmation and trip link go here."><input id="email" type="email" inputMode="email" autoComplete="email" className={input} value={v.email} onChange={set("email")} {...a("email")} /></Field>
+        <Field id="phone" label="Mobile phone" optional error={errors.phone}><input id="phone" type="tel" inputMode="tel" autoComplete="tel" className={input} value={v.phone} onChange={set("phone")} {...a("phone")} /></Field>
+      </div>
+      <Field id="guestNotes" label="Note for the host" optional error={errors.guestNotes}>
+        <textarea id="guestNotes" rows={3} className={`${input} h-auto py-2`} value={v.guestNotes} onChange={set("guestNotes")} placeholder="Arrival time, who's coming, questions" maxLength={2000} />
+      </Field>
+      <div className="grid gap-1.5">
+        <label className="flex items-start gap-3 text-sm">
+          <input id="acceptTerms" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--stay-accent)]" checked={v.acceptTerms} onChange={(e) => setV((p) => ({ ...p, acceptTerms: e.target.checked }))} {...a("acceptTerms")} />
+          <span>I agree to the house rules and the cancellation policy shown on this page.</span>
+        </label>
+        {errors.acceptTerms && <p id="acceptTerms-error" className="text-sm text-[var(--stay-danger)]">{errors.acceptTerms}</p>}
+      </div>
+      <button type="submit" className="stay-button stay-button-large w-full sm:w-auto" disabled={pending}>
+        {pending && <Spinner />} {instant ? "Book now" : "Send request"}
+      </button>
+      <p className="text-xs text-[var(--stay-muted)]">No card is taken here. {instant ? "After booking you get a link to pay the host." : "If the host accepts, you get a link to pay."}</p>
+    </form>
+  );
+}
+
+export function GuestReply({ token }: { token: string }) {
+  const [body, setBody] = useState("");
+  const { submit, pending, errors } = useSubmit(() => setBody(""), { quiet: true });
+  return (
+    <form noValidate onSubmit={(e) => { e.preventDefault(); submit(() => guestMessageAction(token, { body })); }} className="grid gap-2 border-t border-[var(--stay-line)] p-4">
+      <Field id="body" label="Message the host" error={errors.body ?? errors.form}>
+        <textarea id="body" rows={3} maxLength={4000} className={`${input} h-auto py-2`} value={body} onChange={(e) => setBody(e.target.value)} aria-invalid={!!errors.body} />
+      </Field>
+      <div>
+        <button type="submit" className="stay-button" disabled={pending || !body.trim()}>{pending ? <Spinner /> : <Send className="size-4" aria-hidden />} Send</button>
+      </div>
+    </form>
+  );
+}
+
+export function FindTripForm() {
+  const [v, setV] = useState({ code: "", email: "" });
+  const [sent, setSent] = useState(false);
+  const { submit, pending, errors } = useSubmit(() => setSent(true), { quiet: true });
+  if (sent)
+    return (
+      <div role="status" className="rounded-xl bg-[var(--stay-ok-soft)] p-4 text-sm">
+        <p className="font-medium">Check your email.</p>
+        <p className="mt-1 text-[var(--stay-ink-2)]">If that code and email match a booking, we just sent the trip link. It can take a minute to arrive.</p>
+      </div>
+    );
+  return (
+    <form noValidate onSubmit={(e) => { e.preventDefault(); submit(() => findTripAction(v)); }} className="grid gap-4">
+      <FormError text={errors.form} />
+      <Field id="code" label="Confirmation code" error={errors.code} hint="8 characters, starts with R.">
+        <input id="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={`${input} font-mono uppercase`} value={v.code} onChange={(e) => setV({ ...v, code: e.target.value })} aria-invalid={!!errors.code} maxLength={12} />
+      </Field>
+      <Field id="email" label="Email you booked with" error={errors.email}>
+        <input id="email" type="email" inputMode="email" autoComplete="email" className={input} value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} aria-invalid={!!errors.email} />
+      </Field>
+      <button type="submit" className="stay-button w-full sm:w-auto" disabled={pending}>{pending && <Spinner />} Email me the link</button>
+    </form>
+  );
+}

@@ -324,3 +324,125 @@
     min-height: 2.75rem;
   }
 }
+
+/*
+ * Guest site (.stay-root): structure and type scale adapted from Openfront Rental's
+ * storefront (MIT); neutral variant per D-026 (lightness kept, chroma 0). Light only.
+ * The shared tokens are re-pointed so shadcn controls take the paper look.
+ */
+.stay-root {
+  color-scheme: light;
+  --stay-paper: oklch(97.3% 0 0);
+  --stay-paper-2: oklch(94.8% 0 0);
+  --stay-paper-3: oklch(91.5% 0 0);
+  --stay-surface: oklch(99.5% 0 0);
+  --stay-ink: oklch(23% 0 0);
+  --stay-ink-2: oklch(37% 0 0);
+  --stay-muted: oklch(49% 0 0);
+  --stay-faint: oklch(65% 0 0);
+  --stay-line: oklch(89% 0 0);
+  --stay-line-strong: oklch(81% 0 0);
+  --stay-accent: oklch(23% 0 0);
+  --stay-accent-hover: oklch(33% 0 0);
+  --stay-on-accent: oklch(98.5% 0 0);
+  --stay-danger: oklch(48% 0.16 28);
+  --stay-danger-soft: oklch(96.5% 0.022 28);
+  --stay-ok: oklch(44% 0.1 152);
+  --stay-ok-soft: oklch(95.8% 0.03 152);
+  --stay-warn-soft: oklch(96.3% 0.035 85);
+  --stay-shadow-sm: 0 1px 2px oklch(25% 0 0 / 0.07);
+  --stay-shadow: 0 1px 2px oklch(25% 0 0 / 0.07), 0 10px 30px -12px oklch(25% 0 0 / 0.16);
+  --stay-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --stay-gutter: clamp(1rem, 4vw, 2.5rem);
+
+  --background: var(--stay-paper);
+  --foreground: var(--stay-ink);
+  --card: var(--stay-surface);
+  --card-foreground: var(--stay-ink);
+  --popover: var(--stay-surface);
+  --popover-foreground: var(--stay-ink);
+  --primary: var(--stay-accent);
+  --primary-foreground: var(--stay-on-accent);
+  --secondary: var(--stay-paper-2);
+  --secondary-foreground: var(--stay-ink);
+  --muted: var(--stay-paper-2);
+  --muted-foreground: var(--stay-muted);
+  --accent: var(--stay-paper-2);
+  --accent-foreground: var(--stay-ink);
+  --border: var(--stay-line);
+  --input: var(--stay-line-strong);
+  --ring: oklch(35% 0 0);
+  --radius: 0.75rem;
+
+  min-height: 100dvh;
+  background: var(--stay-paper);
+  color: var(--stay-ink);
+  font-family: var(--font-geist-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-feature-settings: "ss01", "cv11";
+  line-height: 1.6;
+}
+.stay-root :focus-visible {
+  outline: 3px solid oklch(35% 0 0);
+  outline-offset: 3px;
+}
+.stay-shell {
+  width: min(100% - 2 * var(--stay-gutter), 82rem);
+  margin-inline: auto;
+}
+.stay-display {
+  font-family: var(--font-stay-display), "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  font-weight: 400;
+  font-variation-settings: "SOFT" 50;
+  letter-spacing: -0.022em;
+  line-height: 1.04;
+}
+.stay-h1 { font-size: clamp(2.5rem, 5.2vw, 4.4rem); }
+.stay-h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+.stay-overline {
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--stay-muted);
+}
+.stay-card {
+  background: var(--stay-surface);
+  border: 1px solid var(--stay-line);
+  border-radius: 18px;
+  box-shadow: var(--stay-shadow-sm);
+}
+.stay-card-raised { box-shadow: var(--stay-shadow); }
+.stay-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.9rem;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  background: var(--stay-accent);
+  color: var(--stay-on-accent);
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: background 150ms var(--stay-ease), transform 150ms var(--stay-ease);
+  cursor: pointer;
+}
+.stay-button:hover { background: var(--stay-accent-hover); }
+.stay-button:active { transform: scale(0.98); }
+.stay-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.stay-button-large { min-height: 3.35rem; font-size: 1rem; }
+.stay-button-quiet {
+  background: transparent;
+  color: var(--stay-ink);
+  border: 1px solid var(--stay-line-strong);
+}
+.stay-button-quiet:hover { background: var(--stay-paper-2); }
+.stay-root input,
+.stay-root select,
+.stay-root textarea { font-size: 16px; background: var(--stay-surface); }
+@media (max-width: 767px), (pointer: coarse) {
+  .stay-root button, .stay-root input, .stay-root select { min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stay-button { transition: none; }
+}

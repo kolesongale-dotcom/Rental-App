@@ -15,7 +15,8 @@ import type { FormState } from "@/server/validation";
  * Run a server action from a sheet or dialog: shows field errors under the
  * inputs, a toast for the result, refreshes the page data on success.
  */
-export function useSubmit(onOk?: (r: FormState) => void) {
+/** `quiet`: no toasts; the form shows its own feedback (guest site). */
+export function useSubmit(onOk?: (r: FormState) => void, { quiet = false }: { quiet?: boolean } = {}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -24,14 +25,16 @@ export function useSubmit(onOk?: (r: FormState) => void) {
       const r = await call();
       if (r.ok) {
         setErrors({});
-        toast.success(r.message ?? "Saved.");
+        if (!quiet) toast.success(r.message ?? "Saved.");
         onOk?.(r);
         router.refresh();
       } else {
         const errs = r.errors ?? {};
         setErrors(errs);
         const fieldKeys = Object.keys(errs).filter((k) => k !== "form");
-        if (errs.form) toast.error(errs.form);
+        if (quiet) {
+          if (!fieldKeys.length && !errs.form) setErrors({ form: r.message ?? "Something went wrong. Please try again." });
+        } else if (errs.form) toast.error(errs.form);
         else if (!fieldKeys.length) toast.error(r.message ?? "Something went wrong.");
         // Move focus to the first field with an error.
         const first = fieldKeys[0];

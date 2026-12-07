@@ -240,3 +240,23 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - The app also locks the unit row (`SELECT … FOR UPDATE`) inside the transaction before checking, so the guest gets a clear message naming the overlapping dates. If the database refuses anyway (error 23P01), the guest sees "Those nights were just taken."
 - Tested: 20 simultaneous requests for the same nights give exactly one success, both through the app and with the lock skipped.
 - Released blocks stay as history (status released, who and when). Reservation and quote holds can only be freed by changing the reservation, not from the calendar.
+
+## Phase 3: short-term, slice 2: reservations and the guest site (2026-12-08)
+
+**D-063 · Guests book without an account; private links stand in for a sign-in.**
+- The guest site is `/stay`: published listings, a listing page with an availability calendar, checkout, and a trip page. It reads no staff or tenant session.
+- **Quote first, then book.** Picking dates creates a quote that fixes the price for 30 minutes and holds no nights. Booking turns the quote into a reservation under the unit lock and the no-overlap rule (D-062), so two guests can't book the same nights; the loser is told the nights were just booked. Tested: 12 simultaneous checkouts give one booking.
+- Quote links carry a random 256-bit token; only its hash is stored. A second click on Book within 15 minutes, with the same email, returns the same trip instead of an error.
+- **Trip link:** `/stay/trips/<token>`, where the token is an HMAC of the reservation id with the server secret; only its hash is stored. The guest gets it by email and can have it resent from "Find my trip" (confirmation code plus email; the answer is the same whether or not they match). Pages with tokens send no referrer and ask not to be indexed. The street address shows only once the stay is confirmed.
+- Instant-book listings confirm at once; request-to-book listings wait as "Request" (shown lighter on the calendar, nights held) until staff accept or decline (D-022). The guest is emailed on booking, accept, decline, cancel (if staff choose) and host replies.
+- Rate limits per IP: 60 quotes and 10 bookings per 15 minutes; Find my trip 10 per IP and 5 per email; 20 guest messages per stay per hour.
+
+**D-064 · A reservation's money is fixed when booked and checked by the database.**
+- Each stay stores its lines: one per night at list price, a negative discount line, fees, and taxes not included in prices. A deferred database check makes the lines add up to the total; lines can't be edited or deleted. Dates, guest counts, amounts and the price snapshot can't change after booking, and a reservation can't be deleted.
+- Statuses: Request → Confirmed → Checked in → Completed; or Declined, Cancelled, No-show. Closed stays don't reopen. Decline, cancel and no-show open the nights again. Two staff clicking at once can't both apply a change.
+- **Payments:** the app takes none (D-020). The guest pays with the listing's payment link; staff record what arrives (number from the receipt counter) and can void a mistake. Paid can't exceed the total, and the paid state (unpaid, part paid, paid) must match the amount. One reminder is emailed if the payment is overdue (scheduled job "stays", which also expires old quotes).
+- Staff can also book by phone/email ("New reservation"): same pricing and checks, confirmed at once, optional confirmation email.
+- Messages: one conversation per stay; guests write from the trip page, staff from the reservation or Messages. Messages can't be edited.
+- Guests are matched by email, so a returning guest keeps one profile. Staff see guests and conversations only for properties they can access.
+
+**Not built yet (deferred):** changing dates or guests on a booking, refunds (record outside the app), collecting the security deposit, listing photos, online card payments, and emailing staff about new bookings, requests and guest messages (they show on the Reservations "Needs attention" view and as unread Messages). The last two are owner questions, added to the D-060 list.
