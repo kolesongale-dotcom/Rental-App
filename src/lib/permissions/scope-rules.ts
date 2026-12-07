@@ -38,6 +38,12 @@ const documentScope = (ctx: Ctx): Where =>
     ? { companyId: ctx.companyId }
     : { companyId: ctx.companyId, OR: [{ propertyId: { in: ids(ctx) } }, { propertyId: null, tenant: tenantScope(ctx) }] };
 
+/** Guests, like tenants: visible with a stay in a property the user can access, or with no stays yet. */
+const guestScope = (ctx: Ctx): Where =>
+  ctx.propertyScope.all
+    ? { companyId: ctx.companyId }
+    : { companyId: ctx.companyId, OR: [{ reservations: { some: byProperty(ctx) } }, { reservations: { none: {} } }] };
+
 export const PROPERTY_SCOPED_MODELS = {
   Property: (ctx: Ctx): Where =>
     ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, id: { in: ids(ctx) } },
@@ -68,6 +74,13 @@ export const PROPERTY_SCOPED_MODELS = {
   TaxRule: (ctx: Ctx): Where => ({ listing: byProperty(ctx) }),
   CancellationPolicy: (ctx: Ctx): Where => ({ companyId: ctx.companyId }),
   CalendarBlock: byProperty,
+  Guest: guestScope,
+  Quote: byProperty,
+  Reservation: byProperty,
+  ReservationLine: (ctx: Ctx): Where => ({ reservation: byProperty(ctx) }),
+  StayPayment: byProperty,
+  Conversation: byProperty,
+  Message: (ctx: Ctx): Where => ({ conversation: byProperty(ctx) }),
   StoredFile: (ctx: Ctx): Where => (ctx.propertyScope.all ? { companyId: ctx.companyId } : { companyId: ctx.companyId, documents: { some: documentScope(ctx) } }),
 } as const;
 
@@ -110,10 +123,17 @@ export const CREATE_RULES: Record<ScopedModel, "all-properties" | "company" | "p
   TaxRule: "parent",
   CancellationPolicy: "company",
   CalendarBlock: "property",
+  Guest: "company",
+  Quote: "property",
+  Reservation: "property",
+  ReservationLine: "parent",
+  StayPayment: "property",
+  Conversation: "property",
+  Message: "parent",
 };
 
 /** Models with a companyId column that creates must set to the caller's company. */
-export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket", "Document", "StoredFile", "ExpenseCategory", "Expense", "RecurringExpense", "Listing", "CancellationPolicy", "CalendarBlock"]);
+export const HAS_COMPANY_ID: ReadonlySet<ScopedModel> = new Set(["Property", "Tenant", "Lease", "Invoice", "Payment", "MaintenanceTicket", "Document", "StoredFile", "ExpenseCategory", "Expense", "RecurringExpense", "Listing", "CancellationPolicy", "CalendarBlock", "Guest", "Quote", "Reservation", "StayPayment", "Conversation"]);
 
 /** Models that hold no property data, or are only touched by auth/admin code with its own checks. */
 export const GLOBAL_MODELS = [

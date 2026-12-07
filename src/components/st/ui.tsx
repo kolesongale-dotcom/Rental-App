@@ -51,6 +51,17 @@ const TONES: Record<string, Tone> = {
   maintenance: "danger",
   preparation: "success",
   reservation: "info",
+  pending: "warning",
+  in_stay: "info",
+  completed: "neutral",
+  cancelled: "neutral",
+  declined: "neutral",
+  no_show: "danger",
+  unpaid: "warning",
+  partial: "warning",
+  paid: "success",
+  received: "success",
+  void: "neutral",
 };
 
 export const sentence = (s: string | null | undefined) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : "—");

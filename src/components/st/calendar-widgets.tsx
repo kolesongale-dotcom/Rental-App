@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties, type ReactNode } from "react";
+import Link from "next/link";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -13,7 +14,7 @@ import { Callout } from "./ui";
 import { NativeSelect, StField, TextInput } from "./form";
 
 /** A hold on the grid: a real button that opens its dates and note (not only on hover). Adapted from Openfront Rental (MIT). */
-export function HoldBar({ id, heading, dates, notes, canRelease, className, style, children }: { id: string; heading: string; dates: string; notes: string | null; canRelease: boolean; className: string; style: CSSProperties; children: ReactNode }) {
+export function HoldBar({ id, heading, dates, notes, canRelease, href, className, style, children }: { id: string; heading: string; dates: string; notes: string | null; canRelease: boolean; href?: string; className: string; style: CSSProperties; children: ReactNode }) {
   const [confirm, setConfirm] = useState(false);
   const { submit, pending } = useSubmit(() => setConfirm(false));
   return (
@@ -28,6 +29,11 @@ export function HoldBar({ id, heading, dates, notes, canRelease, className, styl
           <p className="font-medium">{heading}</p>
           <p className="mt-0.5 text-muted-foreground tabular-nums">{dates}</p>
           {notes && <p className="mt-2 whitespace-pre-line">{notes}</p>}
+          {href && (
+            <Button asChild size="sm" variant="outline" className="mt-3">
+              <Link href={href}>Open reservation</Link>
+            </Button>
+          )}
           {canRelease && (
             <Button size="sm" variant="outline" className="mt-3" onClick={() => setConfirm(true)}>
               Release nights

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { expireLeases, generateAllInvoices } from "./lt/invoice-engine";
 import { sendDueReminders } from "./lt/reminders";
 import { generateRecurringExpenses } from "./lt/expenses";
+import { runStayJobs } from "./st/booking";
 
 /**
  * Scheduled jobs. Each takes a Postgres advisory lock so two runners (cron
@@ -29,6 +30,8 @@ export const JOBS = {
   reminders: async () => sendDueReminders(),
   /** Record recurring bills that are due (once per date: unique recurringExpenseId + date). */
   expenses: async () => generateRecurringExpenses(),
+  /** Every 15 minutes: expire old stay quotes; email one reminder per confirmed stay whose payment is past due (D-022). */
+  stays: async () => runStayJobs(),
 } as const;
 
 export type JobName = keyof typeof JOBS;

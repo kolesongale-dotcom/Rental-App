@@ -120,3 +120,45 @@ export function tenantInviteEmail(opts: { to: string; name: string; companyName:
     html: layout(subject, lines.map(p).join("") + button(opts.url, "Set up my account") + p("If you weren't expecting this, you can ignore this email.")),
   };
 }
+
+/**
+ * Guest emails for short-term stays (D-022): one shape for every message. Details are
+ * shown as a label/value table; the button opens the private trip page.
+ */
+export function stayEmail(opts: {
+  template: string;
+  to: string;
+  subject: string;
+  firstName: string;
+  lines: string[];
+  details?: [string, string][];
+  payUrl?: string | null;
+  tripUrl?: string | null;
+  sign: string;
+}): MailMessage {
+  const details = opts.details ?? [];
+  const detailHtml = details.length
+    ? `<table role="presentation" style="margin:4px 0 16px;font-size:14px;color:#3f3f46">${details
+        .map(([k, v]) => `<tr><td style="padding:2px 16px 2px 0;color:#71717a">${esc(k)}</td><td style="padding:2px 0;font-weight:500">${esc(v)}</td></tr>`)
+        .join("")}</table>`
+    : "";
+  const text =
+    [`Hi ${opts.firstName},`, ...opts.lines, details.map(([k, v]) => `${k}: ${v}`).join("\n"), ...(opts.payUrl ? [`Pay: ${opts.payUrl}`] : []), ...(opts.tripUrl ? [`Your trip: ${opts.tripUrl}`] : []), opts.sign]
+      .filter(Boolean)
+      .join("\n\n") + "\n";
+  return {
+    template: opts.template,
+    to: opts.to,
+    subject: opts.subject,
+    text,
+    html: layout(
+      opts.subject,
+      p(`Hi ${opts.firstName},`) +
+        opts.lines.map(p).join("") +
+        detailHtml +
+        (opts.payUrl ? button(opts.payUrl, "Pay now") : "") +
+        (opts.tripUrl ? button(opts.tripUrl, "View your trip") : "") +
+        p(opts.sign),
+    ),
+  };
+}

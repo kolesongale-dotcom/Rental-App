@@ -4,7 +4,7 @@
  * already exists. All names, emails and addresses are made up.
  */
 import "dotenv/config";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -23,6 +23,7 @@ async function main() {
     await seedMaintenance(existing.id);
     await seedExpenses(existing.id);
     await seedStays(existing.id);
+    await seedReservations(existing.id);
     return;
   }
   const password = process.env.SEED_PASSWORD || randomBytes(9).toString("base64url");
@@ -161,6 +162,7 @@ async function main() {
   await seedMaintenance(company.id);
   await seedExpenses(company.id);
   await seedStays(company.id);
+  await seedReservations(company.id);
 
   console.info(
     `seed: created company, 4 properties (3 long-term + 3 short-term units) and 5 users.\n` +
@@ -426,4 +428,75 @@ async function seedStays(companyId: string) {
     const start = addDays(today, 10);
     await db.calendarBlock.create({ data: { companyId, propertyId: u.propertyId, unitId: u.id, listingId: listing.id, startDate: toDb(start), endDate: toDb(addDays(start, 3)), reason: "owner_block", notes: "Family visit", createdById: owner?.id ?? null } });
   }
+}
+
+/**
+ * Demo stays on the published listing: a confirmed stay with a part payment and a short
+ * message thread, and a request waiting for an answer. Same rules as the app: lines add up
+ * to the total, each stay holds its nights, the trip link is derived from the id (D-063).
+ * Runs once: skipped when the company has any reservation. Guests are made up.
+ */
+async function seedReservations(companyId: string) {
+  if (await db.reservation.findFirst({ where: { companyId } })) return;
+  const listing = await db.listing.findFirst({ where: { companyId, status: "published", deletedAt: null }, include: { fees: { where: { isActive: true, required: true } } } });
+  if (!listing) return;
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is needed to seed reservations");
+  const today = todayIn("America/New_York");
+  const owner = await db.user.findFirst({ where: { memberships: { some: { companyId, role: { key: "owner" } } } }, select: { id: true } });
+  const stays = [
+    { first: "Laura", last: "Bennett", email: "laura.bennett@example.com", phone: "(267) 555-0133", start: 4, nights: 3, status: "confirmed" as const, paid: 500_00, note: "We'll arrive around 6 pm.", messages: [["from_guest", "Hi! Is there a crib we could use?"], ["from_host", "Yes, there's a travel crib in the hall closet. See you then!"]] },
+    { first: "Tom", last: "Alvarez", email: "tom.alvarez@example.com", phone: null, start: 20, nights: 4, status: "pending" as const, paid: 0, note: null, messages: [] as string[][] },
+  ];
+  let n = 0;
+  for (const g of stays) {
+    const checkIn = addDays(today, g.start);
+    const checkOut = addDays(checkIn, g.nights);
+    const clash = await db.calendarBlock.findFirst({ where: { unitId: listing.unitId, status: "active", startDate: { lt: toDb(checkOut) }, endDate: { gt: toDb(checkIn) } } });
+    if (clash) continue;
+    const guest = await db.guest.upsert({ where: { companyId_email: { companyId, email: g.email } }, update: {}, create: { companyId, firstName: g.first, lastName: g.last, email: g.email, phone: g.phone } });
+    const nightly = listing.baseNightlyCents;
+    const fees = listing.fees.filter((f) => f.calc === "fixed");
+    const total = nightly * g.nights + fees.reduce((a, f) => a + f.amountCents, 0);
+    const id = randomUUID();
+    const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    const code = "R" + Array.from(randomBytes(7), (b) => alphabet[b % alphabet.length]).join("");
+    const tripToken = createHmac("sha256", secret).update(`trip:${id}`).digest("base64url");
+    const paid = Math.min(g.paid, total);
+    const now = new Date();
+    await db.$transaction(async (tx) => {
+      await tx.reservation.create({
+        data: {
+          id, companyId, propertyId: listing.propertyId, unitId: listing.unitId, listingId: listing.id, guestId: guest.id, confirmationCode: code, source: "direct", status: g.status,
+          checkIn: toDb(checkIn), checkOut: toDb(checkOut), nights: g.nights, adults: 2, children: g.status === "confirmed" ? 1 : 0, pets: 0,
+          lodgingCents: nightly * g.nights, feeCents: total - nightly * g.nights, taxCents: 0, totalCents: total, depositCents: listing.securityDepositCents,
+          paidCents: paid, paymentState: paid === 0 ? "unpaid" : paid >= total ? "paid" : "partial",
+          paymentLinkUrl: listing.paymentLinkUrl, paymentDueAt: new Date(now.getTime() + listing.paymentDueHours * 3_600_000), cancellationPolicyId: listing.cancellationPolicyId,
+          bookingSnapshot: { listing: { id: listing.id, title: listing.title, slug: listing.slug, checkInTime: listing.checkInTime, checkOutTime: listing.checkOutTime, houseRules: listing.houseRules }, seeded: true },
+          tripTokenHash: createHmac("sha256", secret).update(tripToken).digest("hex"),
+          guestNotes: g.note, termsAcceptedAt: now, decidedAt: g.status === "confirmed" ? now : null,
+          lines: {
+            create: [
+              ...Array.from({ length: g.nights }, (_, i) => {
+                const d = addDays(checkIn, i);
+                return { kind: "night" as const, date: toDb(d), description: `Night of ${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`, amountCents: nightly, sortOrder: i };
+              }),
+              ...fees.map((f, i) => ({ kind: "fee" as const, description: f.name, amountCents: f.amountCents, sortOrder: 2000 + i })),
+            ],
+          },
+          conversation: { create: { companyId, propertyId: listing.propertyId, guestId: guest.id, lastMessageAt: g.messages.length ? now : null, staffReadAt: g.messages.length ? now : null } },
+        },
+      });
+      await tx.calendarBlock.create({ data: { companyId, propertyId: listing.propertyId, unitId: listing.unitId, listingId: listing.id, startDate: toDb(checkIn), endDate: toDb(checkOut), reason: "reservation", source: "direct", reservationId: id, notes: `Reservation ${code}` } });
+      const conv = await tx.conversation.findUniqueOrThrow({ where: { reservationId: id } });
+      for (const [i, [direction, body]] of g.messages.entries())
+        await tx.message.create({ data: { conversationId: conv.id, direction: direction as "from_guest" | "from_host", body, senderUserId: direction === "from_host" ? (owner?.id ?? null) : null, createdAt: new Date(now.getTime() - (g.messages.length - i) * 3_600_000) } });
+    });
+    if (paid > 0) {
+      const number = await nextNumber(companyId, "receipt", Number(today.slice(0, 4)));
+      await db.stayPayment.create({ data: { companyId, propertyId: listing.propertyId, reservationId: id, number, receivedOn: toDb(today), amountCents: paid, method: "zelle", reference: "Deposit", recordedById: owner?.id ?? null } });
+    }
+    n++;
+  }
+  if (n) console.info(`seed: ${n} demo reservation(s) on ${listing.title}`);
 }

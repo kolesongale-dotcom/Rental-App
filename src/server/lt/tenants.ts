@@ -143,7 +143,7 @@ const opt = (max: number) =>
     .transform((v) => (v ? v : null));
 
 /** U.S. phone: keep digits, show as (555) 555-5555. */
-const phone = z
+export const usPhone = z
   .string()
   .trim()
   .optional()
@@ -174,7 +174,7 @@ export const tenantInput = z.object({
       }
       return v;
     }),
-  phone,
+  phone: usPhone,
   dateOfBirth: z
     .string()
     .optional()
@@ -187,7 +187,7 @@ export const tenantInput = z.object({
       return toDb(v);
     }),
   emergencyContactName: opt(120),
-  emergencyContactPhone: phone,
+  emergencyContactPhone: usPhone,
   notes: opt(4000),
   isActive: z.boolean().default(true),
 });

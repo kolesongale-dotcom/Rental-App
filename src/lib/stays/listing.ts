@@ -69,3 +69,11 @@ export function percentToBps(s: string | number | null | undefined): number | nu
   const n = Number(String(s).replace(/[%\s]/g, ""));
   return Number.isFinite(n) ? Math.round(n * 100) : null;
 }
+
+/** "16:00" → "4:00 PM" (U.S. format, D-024). */
+export function timeText(hhmm: string) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  return `${((h + 11) % 12) + 1}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+}

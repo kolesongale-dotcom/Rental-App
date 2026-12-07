@@ -133,7 +133,7 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
   const blocks = await scopedDb(ctx).calendarBlock.findMany({
     where: { status: "active", unitId: { in: units.map((u) => u.id) }, startDate: { lt: toDb(end) }, endDate: { gt: toDb(start) } },
     orderBy: { startDate: "asc" },
-    select: { id: true, unitId: true, reason: true, startDate: true, endDate: true, notes: true, reservationId: true, source: true },
+    select: { id: true, unitId: true, reason: true, startDate: true, endDate: true, notes: true, reservationId: true, source: true, reservation: { select: { confirmationCode: true, status: true, guest: { select: { firstName: true, lastName: true } } } } },
   });
   const holds = await scopedDb(ctx).calendarBlock.findMany({
     where: { status: "active", reason: { in: ["owner_block", "preparation", "maintenance"] }, unitId: { in: units.map((u) => u.id) }, endDate: { gt: toDb(today) } },

@@ -11,6 +11,8 @@ import type { FormState } from "@/server/validation";
 import { checkPrice, createListing, deleteFee, deleteTax, saveFee, saveTax, setListingStatus, updateListing } from "@/server/st/listings";
 import { createRatePlan, deleteSeason, savePolicy, saveSeason, setRatePlanStatus, updateRatePlan } from "@/server/st/rates";
 import { createBlock, releaseBlock } from "@/server/st/calendar";
+import { changeReservation, createReservation, operatorQuote, recordStayPayment, updateReservationNotes, voidStayPayment } from "@/server/st/reservations";
+import { sendHostMessage, updateGuest } from "@/server/st/guests";
 
 /**
  * Short-term module server actions. Each checks the session and ids here; the services
@@ -119,4 +121,47 @@ export async function createBlockAction(input: unknown) {
 }
 export async function releaseBlockAction(blockId: string) {
   return run("Nights released.", ({ ctx, ip }) => releaseBlock(ctx, id.parse(blockId), ip));
+}
+
+// ── Reservations ──
+/** Live price on the New reservation form. */
+export async function operatorQuoteAction(input: unknown): Promise<FormState & { quote?: Quote; free?: boolean }> {
+  try {
+    const { ctx } = await session();
+    const r = await operatorQuote(ctx, plain.parse(input));
+    return { ok: true, quote: r.quote, free: r.free };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+export async function createReservationAction(input: unknown) {
+  return run("Reservation created.", async ({ ctx, ip }) => (await createReservation(ctx, plain.parse(input) as never, ip)).id);
+}
+
+const opMessages = { approve: "Request accepted. The guest was emailed.", decline: "Request declined. The guest was emailed.", check_in: "Checked in.", check_out: "Checked out.", no_show: "Marked as a no-show. The nights are open again.", cancel: "Reservation cancelled. The nights are open again." } as const;
+export async function reservationOpAction(reservationId: string, input: { op: keyof typeof opMessages; reason?: string; notifyGuest?: boolean }) {
+  const op = z.enum(["approve", "decline", "check_in", "check_out", "no_show", "cancel"]).parse(input?.op);
+  return run(opMessages[op], ({ ctx, ip }) => changeReservation(ctx, id.parse(reservationId), plain.parse(input) as never, ip));
+}
+
+export async function reservationNotesAction(reservationId: string, input: unknown) {
+  return run("Notes saved.", ({ ctx, ip }) => updateReservationNotes(ctx, id.parse(reservationId), plain.parse(input), ip));
+}
+
+export async function recordStayPaymentAction(reservationId: string, input: unknown) {
+  return run("Payment recorded.", async ({ ctx, ip }) => (await recordStayPayment(ctx, id.parse(reservationId), plain.parse(input) as never, ip)).id);
+}
+
+export async function voidStayPaymentAction(paymentId: string, input: unknown) {
+  return run("Payment voided.", ({ ctx, ip }) => voidStayPayment(ctx, id.parse(paymentId), plain.parse(input), ip));
+}
+
+// ── Guests and messages ──
+export async function updateGuestAction(guestId: string, input: unknown) {
+  return run("Guest saved.", ({ ctx, ip }) => updateGuest(ctx, id.parse(guestId), plain.parse(input) as never, ip));
+}
+
+export async function sendHostMessageAction(conversationId: string, input: unknown) {
+  return run("Message sent. The guest was emailed.", ({ ctx, ip }) => sendHostMessage(ctx, id.parse(conversationId), plain.parse(input) as never, ip));
 }

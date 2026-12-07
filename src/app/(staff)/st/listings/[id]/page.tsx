@@ -7,7 +7,7 @@ import { can } from "@/lib/permissions/authorize";
 import { NotFoundError } from "@/lib/permissions/context";
 import { addDays, formatRange } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { BLOCK_REASON_LABELS, BOOKING_MODE_LABELS, bpsText, stayLengthText } from "@/lib/stays/listing";
+import { BLOCK_REASON_LABELS, BOOKING_MODE_LABELS, bpsText, stayLengthText, timeText } from "@/lib/stays/listing";
 import { getListing } from "@/server/st/listings";
 import { Button } from "@/components/ui/button";
 import { ModuleHeader } from "@/components/shell/page-header";
@@ -98,7 +98,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
                     { label: "Sleeps", value: l.unit.capacity ? plural(l.unit.capacity, "guest") : "—", hint: `${plural(l.unit.bedrooms ?? 0, "bedroom")} · ${baths(l.unit.bathroomsHalfUnits)}` },
                     { label: "Booking", value: BOOKING_MODE_LABELS[l.bookingMode] },
                     { label: "Stay length", value: stayLengthText(l.minStay, l.maxStay), hint: l.plan ? "from the rate plan" : "from the listing" },
-                    { label: "Check-in · out", value: `${r.checkInTime} · ${r.checkOutTime}` },
+                    { label: "Check-in · out", value: `${timeText(r.checkInTime)} · ${timeText(r.checkOutTime)}` },
                     { label: "Advance notice", value: plural(r.advanceNoticeHours, "hour") },
                     { label: "Booking window", value: plural(r.bookingWindowDays, "day") },
                     { label: "Security deposit", value: r.securityDepositCents ? formatCents(r.securityDepositCents) : "None" },

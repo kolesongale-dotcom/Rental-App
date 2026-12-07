@@ -10,6 +10,6 @@ import pg from "pg";
 export default async function globalSetup() {
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();
-  await db.query(`DELETE FROM "RateLimit" WHERE key LIKE 'login:%' OR key LIKE 'portal-login:%'`);
+  await db.query(`DELETE FROM "RateLimit" WHERE key LIKE 'login:%' OR key LIKE 'portal-login:%' OR key LIKE 'stay-%'`);
   await db.end();
 }
