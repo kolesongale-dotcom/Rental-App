@@ -299,3 +299,14 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - **Agreements:** the owner's own agreement files are uploaded under Admin, separately for long-term and short-term, and assigned per property (properties may be in different states). The assigned file is attached when a lease starts or a stay is confirmed. The built-in wording (D-065) is used only when no file is assigned.
 - **Hosting:** Railway.
 - **Exportable report:** in the layout of the owner's "12-Month Income Statement Format" workbook. (The copy received on 2026-12-08 was empty; waiting for a saved copy or screenshots.)
+
+## Phase 3: short-term, slice 4: Today and reports (2026-12-08)
+
+**D-069 · The Short-Term home is "Today"; Reports measure nights, rates and revenue.**
+- **Today** (`/st`): arrivals and departures today (with times, guests, unsigned agreements, money still owed), in house, tasks due by today (overdue flagged), stays that need attention (same reasons as the reservations list), the next 7 days of arrivals, and money owed on live stays. A button links to requests waiting for an answer. Respects the property switcher. Someone who can see tasks but not reservations (the Cleaner template) is sent to Tasks → Today instead.
+- **Reports** (`/st/reports`, needs `st.reports.view`; the Staff role doesn't have it): This month / quarter / year / last year or chosen dates, all or one short-term property.
+  - *Nights for sale*: each short-term unit with a listing that isn't archived, from the day its first listing went live, less nights closed by the owner (owner block, maintenance).
+  - *Nights sold*: stays that went ahead or were kept (confirmed, in stay, completed, no-show); cancelled and declined stays don't count.
+  - *Room revenue*: lodging after discounts, before fees and taxes, spread evenly over the stay's nights, so a stay across two months counts in both.
+  - *Occupancy* = sold ÷ for sale; *average nightly rate* (ADR) = room revenue ÷ nights sold; *revenue per available night* (RevPAR) = room revenue ÷ nights for sale. *Received* = stay payments by the day received.
+  - By month, by unit, task health (due, done and on time, open, overdue, cancelled) and a CSV download. The owner's 12-month income statement export comes with the owner's template (D-068).

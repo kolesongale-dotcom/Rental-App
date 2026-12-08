@@ -1,6 +1,10 @@
 # Status
 
-## Current phase: 3 (Short-Term). Slices 1–3 done and checked in a browser. Now: slice 4, the Short-Term dashboard (Today) and reports. Then the owner's requests of 2026-12-08 (D-068). Open: the owner's report template arrived empty.
+## Current phase: 3 (Short-Term). All four slices are built and checked. Next: the owner's requests of 2026-12-08 (D-068). Open: the owner's report template arrived empty.
+
+### Phase 3, slice 4: Today and reports (2026-12-08)
+- Today (`/st`) replaces the Phase 1 placeholder; Reports (`/st/reports`) with CSV (`/api/reports/short-term`); nav entry. See D-069. (`src/server/st/dashboard.ts`, `reports.ts`.)
+- Tests: `tests/integration/st-reports.test.ts` (6: nights inside the period, revenue spread, go-live date, closed nights, cancelled stays, payments by day, CSV, manager isolation for reports and Today); `tests/e2e/st-dashboard.spec.ts` (Today on desktop and phone, reports filters and CSV, staff refused). `npm test`: 228 passed. Checked in the browser as owner, staff and the Maple-only manager.
 
 ### Phase 3, slice 3: agreements, deposits, cleaning tasks (2026-12-08)
 - Agreements (D-065): made for each confirmed stay; guest reads and signs on `/stay/trips/<token>/agreement`; staff list (Not signed, Signed, Void), detail with the exact text and signature evidence, re-issue, and the wording editor. Deposits (D-066): received, then returned, partly kept or kept, on the reservation page; status on the guest's trip page. Tasks (D-067): turnover clean per confirmed stay; Tasks list (Open, Today, Overdue, Mine, Done), new task, task page with checklist, start, take, done with notes, cancel, reopen. Reservation page: Agreement, Security deposit and Tasks sections; "Needs attention" also flags unsigned agreements and deposits. Nav: Tasks, Agreements. (Migration `20261208070000_st_agreements_tasks`, `src/server/st/stay-ops.ts`, `tasks.ts`.)
