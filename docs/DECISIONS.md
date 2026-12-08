@@ -322,8 +322,8 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Sections follow permissions: long-term lines need long-term reports and payments; short-term lines need short-term reports and payments; expenses need expense access. Staff without reports can't download it.
 - Library: ExcelJS (MIT). `npm audit` flags old dependencies it uses for *reading* and unzipping workbooks; the app only writes them.
 
-**D-071 · Email: provider-neutral; automatic where it must be, reviewed where it can be (proposal).**
+**D-071 · Email: provider-neutral; automatic where it must be, reviewed where it can be (agreed 2026-12-08).**
 - The owner's other app drafts emails in Zoho Mail for him to send by hand; he's fine with that but doesn't want this app tied to Zoho.
 - Proposal: the app sends through any standard provider (SMTP from any mailbox, or an HTTPS sending service such as Resend, which also works on Railway plans that block SMTP). No dependency on one company.
-- Emails that must go out at once send automatically: sign-in and password links, tenant invites, guest booking confirmations and trip links, agreement requests.
-- Emails that can wait (rent reminders, late-fee notices, messages to tenants) can optionally be held in an in-app **Outbox** for the owner to read, edit and send, the same way the Zoho drafts work.
+- Emails that must go out at once send automatically: sign-in and password links, tenant invites, guest booking confirmations and trip links, agreement requests, and **late-fee notices** (owner: the urgency helps; he can follow up himself to say it was automatic and give more time).
+- Emails that can wait (rent reminders, messages to tenants) can optionally be held in an in-app **Outbox** for the owner to read, edit and send, the same way the Zoho drafts work.
