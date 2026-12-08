@@ -9,6 +9,7 @@ const JOBS = [
   { name: "reminders", everyMinutes: 60 }, // each reminder is logged once, so hourly runs never repeat one
   { name: "lateFees", everyMinutes: 60 }, // one fee per invoice (database guard), so hourly runs never repeat one
   { name: "expenses", everyMinutes: 60 }, // recurring bills: one expense per due date, so repeats are harmless
+  { name: "stays", everyMinutes: 15 }, // quotes expire, stay payment reminders, unpaid holds released (D-074); all idempotent
 ];
 
 async function run(name) {

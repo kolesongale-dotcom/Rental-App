@@ -378,3 +378,12 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Each held email is claimed before it is sent, so two clicks never send it twice. Its body is kept only while it is held: a database check refuses a body on any other status, because bodies carry payment links.
 - Emails now carry their company, so the page lists only that company's Outbox and recent emails. Sign-in links (invites, password resets) stay without one and aren't listed.
 - Not done: messages to tenants from staff (there is no such feature yet); the Outbox holds rent reminders and late-fee notices only.
+
+## The owner's requests, 7: Railway (2026-12-08)
+
+**D-078 · Deploying to Railway, and first-run setup without demo data.**
+- `railway.json` builds the existing Dockerfile and uses `/api/health` as the health check. `docs/DEPLOY-RAILWAY.md` is the step-by-step guide: Postgres, variables, Resend for email (Railway blocks SMTP on cheaper plans), a volume or S3 for files, backups, updates.
+- `prisma/setup.ts` (run on start when `RUN_SETUP=true`) creates the company, the system roles and the owner as an invited user, and prints a one-time link (7 days) to the deploy log. The owner chooses their password through the normal invite page, so no password is ever put in a setting. Running it again changes nothing, except that an owner who never used the link gets a new one and the old one stops working.
+- The in-container timer now also runs the `stays` job (every 15 minutes): quote expiry, stay payment reminders and releasing unpaid holds (D-074) had been left out of it.
+- The production image hadn't built since the guest site was added: the `/stay` layout read the company from the database while pages were pre-built, where there is no database. It now waits for a request (`connection()`), so the site name is also always current. The guest site's tab title no longer gets the staff app's "· Rentals" suffix.
+- Uploaded files on Railway need a volume at `/app/storage` (with `RAILWAY_RUN_UID=0`, since the image runs as a non-root user) or S3-compatible storage; otherwise they are lost on redeploy.

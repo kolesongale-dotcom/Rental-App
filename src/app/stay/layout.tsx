@@ -1,20 +1,28 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Fraunces } from "next/font/google";
 import { siteCompany } from "@/server/stay/site";
 
 const display = Fraunces({ subsets: ["latin"], axes: ["SOFT", "opsz"], variable: "--font-stay-display" });
 
+/** The company is read on each request, never at build time: there is no database while the image is built. */
+async function company() {
+  await connection();
+  return siteCompany();
+}
+
 export async function generateMetadata(): Promise<Metadata> {
-  const c = await siteCompany();
+  const c = await company();
   const name = c?.guestSiteName || c?.name || "Stays";
-  return { title: { default: name, template: `%s · ${name}` } };
+  // absolute: the staff app's "· Rentals" suffix never shows on the guest site.
+  return { title: { absolute: name, template: `%s · ${name}` } };
 }
 
 // Adapted from Openfront Rental (MIT): storefront shell, neutral per D-026.
 export default async function StayLayout({ children }: { children: ReactNode }) {
-  const c = await siteCompany();
+  const c = await company();
   const name = c?.guestSiteName || c?.name || "Stays";
   return (
     <div className={`stay-root ${display.variable} flex flex-col`}>

@@ -1,6 +1,9 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077). Next: Railway.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Next: try it on Railway with the owner; multiple roles per user is deferred.
+
+### Railway (2026-12-08)
+- `railway.json`, `docs/DEPLOY-RAILWAY.md`, `prisma/setup.ts`, `docker/start.sh` (`RUN_SETUP`), `docker/scheduler.mjs` (adds `stays`). Checked: built the production image and started it on an empty database with `RUN_SETUP=true`: migrations ran, the owner link was printed, accepting it signed in as the owner, Admin → Email and the guest site opened, health was ok, and all six scheduled jobs answered 200. Not yet tried on Railway itself.
 
 ### Email setup (2026-12-08)
 - `src/lib/mail/index.ts` (Resend driver, reply-to, hold/send/discard), `src/server/email-admin.ts`, Admin → Email, migrations `20261208130000_email_outbox` and `20261208130100_outbox_reminder_key`. Checked: `tests/integration/email-outbox.test.ts` (6). The Resend driver hasn't been tried against the real service (no API key yet).
@@ -138,7 +141,7 @@
 ### How to run
 - **Docker (everything):** `docker compose up --build` → http://localhost:3100. Sign in as `owner@example.com`, `admin@example.com`, `manager@example.com` (Maple Street Duplex only) or `staff@example.com`; password `rentals-demo-2026` (set `SEED_PASSWORD` to change). Mail is printed in the app log.
 - **Local dev:** `cp .env.example .env` (fill the secrets), `docker compose up -d db`, `npm install`, `npx prisma migrate deploy`, `npm run db:seed`, `npm run dev` → http://localhost:3100.
-- **Railway:** same Dockerfile; set `DATABASE_URL`, `APP_URL`, `SESSION_SECRET`, `CRON_SECRET`, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, `MAIL_DRIVER=smtp` + `SMTP_*`, `STORAGE_DRIVER=s3` + `S3_*`. Leave `RUN_SEED` unset in production. Point Railway cron (or any pinger) at `POST /api/cron/cleanup` with `Authorization: Bearer $CRON_SECRET`, or set `ENABLE_SCHEDULER=true`.
+- **Railway:** follow [`docs/DEPLOY-RAILWAY.md`](DEPLOY-RAILWAY.md). In short: Postgres + the Dockerfile (`railway.json`), the variables listed there, `MAIL_DRIVER=resend`, a volume or S3 for files, `ENABLE_SCHEDULER=true`, and `RUN_SETUP=true` on the first deploy for the owner's sign-in link. Never set `RUN_SEED` in production.
 
 ### Verification (2026-12-06)
 - `npm run typecheck` and `npx eslint .`: clean.
@@ -150,7 +153,7 @@
 - Reference folders were only read, never modified.
 
 ### Known gaps (planned)
-- Notifications bell is a placeholder ("You're all caught up"); staff notifications (e.g. a tenant reported a payment) come with the tenant portal.
+- Notifications bell is a placeholder ("You're all caught up"); staff are told about new things by email instead (D-076).
 - Property switcher lists every accessible property; filtering it by the current module's unit type comes with the Phase 2/3 list pages that use it.
 - Company settings and Exports pages: Phase 4 (launcher text already lists them).
 
