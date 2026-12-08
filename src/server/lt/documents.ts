@@ -9,6 +9,7 @@ import { storage } from "@/lib/storage";
 import type { DocumentType, Prisma } from "@/generated/prisma/client";
 import { readUpload, saveUpload } from "../files";
 import { paginate, tableParams } from "../table";
+import { agreementFileForStaff, fileHeldByAgreements } from "../agreements";
 
 /**
  * Documents (adapted from OpenKOS tenant documents + media, Apache-2.0),
@@ -169,7 +170,7 @@ export async function deleteDocument(ctx: StaffContext, id: string, ip?: string)
   const d = await editableDocument(ctx, id);
   await scopedDb(ctx).document.update({ where: { id }, data: { deletedAt: new Date(), sharedWithTenant: false } });
   const stillUsed = await db.document.count({ where: { fileId: d.fileId, deletedAt: null } });
-  if (!stillUsed) await storage().delete(d.file.storageKey);
+  if (!stillUsed && !(await fileHeldByAgreements(d.fileId))) await storage().delete(d.file.storageKey);
   await audit({ action: "documents.delete", actorId: ctx.userId, companyId: ctx.companyId, targetType: "document", targetId: id, propertyId: d.propertyId ?? undefined, meta: { title: d.title }, ip });
 }
 
@@ -276,7 +277,12 @@ export async function fileForStaff(ctx: StaffContext, fileId: string) {
     where: { fileId, deletedAt: null },
     select: { tenantId: true, leaseId: true, ticketId: true, expenseId: true, paymentId: true, file: { select: { storageKey: true, mimeType: true, originalName: true } } },
   });
-  if (!doc || !can(ctx, PERMS[ownerKindOf(doc)].view)) throw new NotFoundError();
+  if (!doc || !can(ctx, PERMS[ownerKindOf(doc)].view)) {
+    // Agreement files (D-072) are opened from Admin → Agreements or from a stay's agreement.
+    const f = await agreementFileForStaff(ctx, fileId);
+    if (f) return f;
+    throw new NotFoundError();
+  }
   const bytes = await storage().get(doc.file.storageKey);
   if (!bytes) throw new NotFoundError();
   return { bytes, mimeType: doc.file.mimeType, name: doc.file.originalName };

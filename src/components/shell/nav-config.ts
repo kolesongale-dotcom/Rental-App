@@ -87,7 +87,10 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
       },
       {
         title: "SETTINGS",
-        items: [{ title: "Audit log", href: "/admin/audit-log", icon: ScrollText, permission: "audit.view" }],
+        items: [
+          { title: "Agreements", href: "/admin/agreements", icon: FileSignature, permission: "settings.manage" },
+          { title: "Audit log", href: "/admin/audit-log", icon: ScrollText, permission: "audit.view" },
+        ],
       },
     ],
   },

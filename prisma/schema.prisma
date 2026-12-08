@@ -63,6 +63,7 @@ model Company {
   stayAgreements       StayAgreement[]
   securityDeposits     SecurityDeposit[]
   propertyTasks        PropertyTask[]
+  agreementTemplates   AgreementTemplate[]
   reservations         Reservation[]
   stayPayments         StayPayment[]
   conversations        Conversation[]
@@ -271,6 +272,11 @@ model Property {
   stayAgreements    StayAgreement[]
   securityDeposits  SecurityDeposit[]
   propertyTasks     PropertyTask[]
+  /// Agreement files for this property (D-072); null means the company default of that kind.
+  ltAgreementId     String?
+  ltAgreement       AgreementTemplate?  @relation("LtAgreement", fields: [ltAgreementId], references: [id], onDelete: Restrict)
+  stAgreementId     String?
+  stAgreement       AgreementTemplate?  @relation("StAgreement", fields: [stAgreementId], references: [id], onDelete: Restrict)
 
   @@unique([companyId, slug])
   @@index([companyId])
@@ -811,18 +817,20 @@ model MaintenanceTicket {
  * An uploaded file's bytes live in storage (local disk or S3) under storageKey; never public.
  */
 model StoredFile {
-  id                 String     @id @default(cuid())
+  id                 String              @id @default(cuid())
   companyId          String
-  company            Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  storageKey         String     @unique
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  storageKey         String              @unique
   originalName       String
   mimeType           String
   sizeBytes          Int
   sha256             String
   uploadedById       String?
   uploadedByTenantId String?
-  createdAt          DateTime   @default(now())
+  createdAt          DateTime            @default(now())
   documents          Document[]
+  agreementTemplates AgreementTemplate[]
+  stayAgreements     StayAgreement[]
 
   @@index([companyId])
 }
@@ -1546,6 +1554,12 @@ model StayAgreement {
   status          StayAgreementStatus @default(pending)
   terms           String
   termsHash       String
+  /// The owner's agreement file attached when the agreement was issued (D-072), frozen with its SHA-256.
+  templateId      String?
+  template        AgreementTemplate?  @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  fileId          String?
+  file            StoredFile?         @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  fileSha256      String?
   signerName      String?
   signedAt        DateTime?
   signerIp        String?
@@ -1558,6 +1572,34 @@ model StayAgreement {
 
   @@unique([reservationId, version])
   @@index([companyId, propertyId, status])
+}
+
+enum AgreementKind {
+  long_term
+  short_term
+}
+
+/// An agreement file the owner uploads under Admin → Agreements (D-072). Never deleted; retired
+/// instead. Each property can name one per kind; otherwise the company default of that kind is used.
+model AgreementTemplate {
+  id             String          @id @default(cuid())
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  kind           AgreementKind
+  name           String
+  notes          String?
+  fileId         String
+  file           StoredFile      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  isDefault      Boolean         @default(false)
+  retiredAt      DateTime?
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  ltProperties   Property[]      @relation("LtAgreement")
+  stProperties   Property[]      @relation("StAgreement")
+  stayAgreements StayAgreement[]
+
+  @@index([companyId, kind])
 }
 
 enum SecurityDepositStatus {

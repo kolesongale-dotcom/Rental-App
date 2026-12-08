@@ -99,7 +99,7 @@ export function FindTripForm() {
   );
 }
 
-export function SignAgreementForm({ token, version, suggested }: { token: string; version: number; suggested: string }) {
+export function SignAgreementForm({ token, version, suggested, withDocument = false }: { token: string; version: number; suggested: string; withDocument?: boolean }) {
   const [v, setV] = useState({ signerName: "", agree: false });
   const { submit, pending, errors } = useSubmit(undefined, { quiet: true });
   return (
@@ -111,7 +111,7 @@ export function SignAgreementForm({ token, version, suggested }: { token: string
       <div className="grid gap-1.5">
         <label className="flex items-start gap-3 text-sm">
           <input id="agree" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--stay-accent)]" checked={v.agree} onChange={(e) => setV({ ...v, agree: e.target.checked })} aria-invalid={!!errors.agree} />
-          <span>I have read this agreement and agree to it. Typing my name is my signature.</span>
+          <span>I have read this agreement{withDocument ? ", including the attached document," : ""} and agree to it. Typing my name is my signature.</span>
         </label>
         {errors.agree && <p className="text-sm text-[var(--stay-danger)]">{errors.agree}</p>}
       </div>

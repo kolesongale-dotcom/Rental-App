@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileSignature, Fingerprint, History } from "lucide-react";
+import { FileSignature, Fingerprint, History, FileText } from "lucide-react";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/permissions/authorize";
 import { NotFoundError } from "@/lib/permissions/context";
@@ -38,7 +38,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
         actions={<Button asChild size="sm" variant="outline"><Link href={`/st/reservations/${r.id}`}>Reservation</Link></Button>}
       />
       <PageBody>
-        {!a.hashOk && <Callout tone="danger" title="The text doesn&apos;t match its fingerprint">This agreement&apos;s stored text has changed since it was issued. Report this.</Callout>}
+        {!a.hashOk && <Callout tone="danger" title="The text doesn&apos;t match its fingerprint">This agreement&apos;s stored text or document has changed since it was issued. Report this.</Callout>}
         {a.status === "void" && <Callout title="Void">{[a.voidReason, a.voidedAt && when(a.voidedAt), a.voidedBy && `by ${a.voidedBy}`].filter(Boolean).join(" · ")}</Callout>}
         <DetailGrid
           main={
@@ -48,6 +48,13 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
           }
           aside={
             <>
+              {a.file && (
+                <Section title="Agreement document" icon={FileText} description="Attached when this version was issued.">
+                  <p className="text-sm font-medium [overflow-wrap:anywhere]">{a.template?.name ?? a.file.originalName}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{a.file.originalName} · <span className="font-mono">{a.file.sha256.slice(0, 16)}…</span></p>
+                  <Button asChild size="sm" variant="outline" className="mt-3"><a href={`/api/files/${a.file.id}`} target="_blank" rel="noopener noreferrer">Open document</a></Button>
+                </Section>
+              )}
               <Section title="Signature" icon={Fingerprint} flush>
                 <DescriptionList
                   items={

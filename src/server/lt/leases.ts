@@ -13,6 +13,7 @@ import { ValidationError } from "../errors";
 import { paginate, tableParams } from "../table";
 import { generateForLease } from "./invoice-engine";
 import { fullName } from "./tenants";
+import { attachLeaseAgreement } from "../agreements";
 
 /**
  * Leases (adapted from OpenKOS CreateLease / RenewLease / MoveOutLease /
@@ -397,6 +398,7 @@ export async function createLease(ctx: StaffContext, input: z.input<typeof lease
       },
     });
     await tx.unit.update({ where: { id: unit.id }, data: { status: "occupied" } });
+    await attachLeaseAgreement(plain(tx), lease, ctx.userId);
     const created = await generateForLease(plain(tx), lease.id, today);
     return { leaseId: lease.id, joined: false, created };
   });
@@ -533,6 +535,7 @@ export async function renewLease(ctx: StaffContext, id: string, input: z.input<t
         tenants: { create: lease.tenants.map((t) => ({ tenantId: t.tenantId, isPrimary: t.isPrimary })) },
       },
     });
+    await attachLeaseAgreement(plain(tx), next, ctx.userId);
     await tx.unit.update({ where: { id: lease.unitId }, data: { status: "occupied" } });
     await generateForLease(plain(tx), next.id, today);
     return next.id;
@@ -739,6 +742,7 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
           },
         });
         newLeaseId = created.id;
+        await attachLeaseAgreement(plain(tx), created, ctx.userId);
         await generateForLease(plain(tx), created.id, today);
       }
       await tx.unit.update({ where: { id: target.id }, data: { status: "occupied" } });

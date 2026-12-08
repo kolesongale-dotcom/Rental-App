@@ -9,10 +9,17 @@ function createClient() {
 }
 
 type Client = ReturnType<typeof createClient>;
-const globalForPrisma = globalThis as unknown as { prisma?: Client };
+const globalForPrisma = globalThis as unknown as { prisma?: Client; prismaClass?: unknown };
 
 function client(): Client {
+  // In development the client is kept across reloads; after `prisma generate` the class changes,
+  // so the old client (which doesn't know new tables) is closed and replaced without a restart.
+  if (globalForPrisma.prisma && globalForPrisma.prismaClass !== PrismaClient) {
+    void globalForPrisma.prisma.$disconnect().catch(() => {});
+    globalForPrisma.prisma = undefined;
+  }
   globalForPrisma.prisma ??= createClient();
+  globalForPrisma.prismaClass = PrismaClient;
   return globalForPrisma.prisma;
 }
 

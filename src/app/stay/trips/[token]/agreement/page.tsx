@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, CircleCheck } from "lucide-react";
+import { ArrowLeft, CircleCheck, FileText } from "lucide-react";
 import { getTripAgreement } from "@/server/st/stay-ops";
 import { SignAgreementForm } from "@/components/stay/guest-forms";
 
@@ -35,6 +35,19 @@ export default async function TripAgreementPage({ params }: { params: Promise<{ 
               <p>Signed by <span className="font-semibold">{a.signerName}</span> on {when(a.signedAt!)}.</p>
             </div>
           )}
+          {a.file && (
+            <section className="stay-card mt-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6" aria-labelledby="doc-h">
+              <FileText className="size-8 shrink-0 text-[var(--stay-muted)]" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <h2 id="doc-h" className="font-semibold [overflow-wrap:anywhere]">{a.template?.name ?? "Rental agreement"}</h2>
+                <p className="mt-0.5 text-sm text-[var(--stay-ink-2)]">The full terms. {a.status === "pending" ? "Please read it before you sign." : ""}</p>
+              </div>
+              <a href={`/stay/trips/${token}/agreement/file`} target="_blank" rel="noopener noreferrer" className="stay-button shrink-0">
+                {a.file.mimeType === "application/pdf" ? "Open the agreement" : "Download the agreement"}
+                <span className="sr-only"> ({a.file.mimeType === "application/pdf" ? "PDF" : "Word"}, opens in a new tab)</span>
+              </a>
+            </section>
+          )}
           <article className="stay-card mt-6 p-5 sm:p-8" aria-label="Agreement text">
             <pre className="font-sans text-[0.95rem] leading-7 whitespace-pre-wrap text-[var(--stay-ink)] [overflow-wrap:anywhere]">{a.terms}</pre>
           </article>
@@ -42,7 +55,7 @@ export default async function TripAgreementPage({ params }: { params: Promise<{ 
             <section className="stay-card stay-card-raised mt-6 p-5 sm:p-6" aria-labelledby="sign-h">
               <h2 id="sign-h" className="text-lg font-semibold">Sign</h2>
               <p className="mt-1 text-sm text-[var(--stay-ink-2)]">Type your full name to sign. We record the time, your IP address and browser with your signature.</p>
-              <div className="mt-4"><SignAgreementForm token={token} version={a.version} suggested={`${v.reservation.guest.firstName} ${v.reservation.guest.lastName}`} /></div>
+              <div className="mt-4"><SignAgreementForm token={token} version={a.version} suggested={`${v.reservation.guest.firstName} ${v.reservation.guest.lastName}`} withDocument={!!a.file} /></div>
             </section>
           )}
           {a.status === "pending" && !v.canSign && <p className="mt-6 text-sm text-[var(--stay-muted)]">This stay can&apos;t be signed for now.</p>}

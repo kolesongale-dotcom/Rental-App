@@ -17,6 +17,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { companyToday } from "../company";
 import { ValidationError } from "../errors";
 import { dollarsToCents, optText } from "./common";
+import { agreementFor, readStoredFile } from "../agreements";
 
 /**
  * What follows a stay's status (D-065, D-066, D-067):
@@ -30,8 +31,12 @@ type Tx = Prisma.TransactionClient;
 const longDay = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric" });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The full text of a stay's rental agreement, built from the booking's frozen snapshot. */
-async function agreementText(tx: Tx, reservationId: string) {
+/**
+ * The full text of a stay's rental agreement, built from the booking's frozen snapshot. When the
+ * property has an agreement file (D-072), the file is the terms and the text names it with its
+ * SHA-256 fingerprint; otherwise the company's wording (or the starter wording) is used.
+ */
+async function agreementText(tx: Tx, reservationId: string, file: { name: string; sha256: string } | null) {
   const r = await tx.reservation.findUniqueOrThrow({
     where: { id: reservationId },
     include: {
@@ -57,7 +62,9 @@ async function agreementText(tx: Tx, reservationId: string) {
     `Total: ${formatCents(r.totalCents)} (nights, fees and taxes).${r.depositCents ? ` Refundable security deposit: ${formatCents(r.depositCents)}.` : ""}`,
     "",
     "TERMS",
-    (r.company.stayAgreementTerms || DEFAULT_STAY_TERMS).trim(),
+    file
+      ? `The terms are in the attached document "${file.name}" (SHA-256 ${file.sha256}), which forms part of this agreement. The guest confirms they have read it.`
+      : (r.company.stayAgreementTerms || DEFAULT_STAY_TERMS).trim(),
   ];
   if (l?.houseRules?.length) parts.push("", "HOUSE RULES", ...l.houseRules.map((x) => `- ${x}`));
   if (snap.policy) parts.push("", `CANCELLATION POLICY: ${snap.policy.name}`, snap.policy.summary, ...(snap.policy.fullTerms ? [snap.policy.fullTerms] : []));
@@ -67,9 +74,16 @@ async function agreementText(tx: Tx, reservationId: string) {
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 
 async function issueAgreement(tx: Tx, reservationId: string, createdById: string | null) {
-  const { text, r } = await agreementText(tx, reservationId);
+  const { propertyId } = await tx.reservation.findUniqueOrThrow({ where: { id: reservationId }, select: { propertyId: true } });
+  const file = await agreementFor(tx, propertyId, "short_term");
+  const { text, r } = await agreementText(tx, reservationId, file);
   const last = await tx.stayAgreement.findFirst({ where: { reservationId }, orderBy: { version: "desc" }, select: { version: true } });
-  return tx.stayAgreement.create({ data: { companyId: r.companyId, propertyId: r.propertyId, reservationId, version: (last?.version ?? 0) + 1, terms: text, termsHash: sha256(text), createdById } });
+  return tx.stayAgreement.create({
+    data: {
+      companyId: r.companyId, propertyId: r.propertyId, reservationId, version: (last?.version ?? 0) + 1, terms: text, termsHash: sha256(text), createdById,
+      ...(file ? { templateId: file.id, fileId: file.fileId, fileSha256: file.sha256 } : {}),
+    },
+  });
 }
 
 /** Turnover clean for a stay: due on the check-out day, ready by the listing's check-in time. */
@@ -153,8 +167,19 @@ async function tripReservation(token: string) {
 export async function getTripAgreement(token: string) {
   const r = await tripReservation(token);
   if (!r) return null;
-  const a = await db.stayAgreement.findFirst({ where: { reservationId: r.id, status: { not: "void" } }, select: { id: true, version: true, status: true, terms: true, signerName: true, signedAt: true } });
+  const a = await db.stayAgreement.findFirst({
+    where: { reservationId: r.id, status: { not: "void" } },
+    select: { id: true, version: true, status: true, terms: true, signerName: true, signedAt: true, file: { select: { originalName: true, mimeType: true, sizeBytes: true } }, template: { select: { name: true } } },
+  });
   return { reservation: r, agreement: a, canSign: !!a && a.status === "pending" && (r.status === "confirmed" || r.status === "in_stay") };
+}
+
+/** The agreement file for a trip link: only the current agreement's own frozen file. */
+export async function tripAgreementFile(token: string) {
+  const r = await tripReservation(token);
+  if (!r) return null;
+  const a = await db.stayAgreement.findFirst({ where: { reservationId: r.id, status: { not: "void" }, fileId: { not: null } }, select: { fileId: true } });
+  return a?.fileId ? readStoredFile(a.fileId) : null;
 }
 
 export const signInput = z.object({
@@ -206,12 +231,19 @@ export async function agreementTable(ctx: StaffContext, sp: Record<string, strin
 
 export async function getAgreement(ctx: StaffContext, id: string) {
   authorize(ctx, "reservations.view");
-  const a = await scopedDb(ctx).stayAgreement.findFirst({ where: { id }, include: { reservation: { select: { id: true, confirmationCode: true, status: true, checkIn: true, checkOut: true, guest: { select: { firstName: true, lastName: true, email: true } }, listing: { select: { title: true } } } } } });
+  const a = await scopedDb(ctx).stayAgreement.findFirst({
+    where: { id },
+    include: {
+      reservation: { select: { id: true, confirmationCode: true, status: true, checkIn: true, checkOut: true, guest: { select: { firstName: true, lastName: true, email: true } }, listing: { select: { title: true } } } },
+      file: { select: { id: true, originalName: true, mimeType: true, sha256: true } },
+      template: { select: { name: true } },
+    },
+  });
   if (!a) throw new NotFoundError();
   const ids = [a.createdById, a.voidedById].filter(Boolean) as string[];
   const users = ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
   const versions = await scopedDb(ctx).stayAgreement.findMany({ where: { reservationId: a.reservationId }, orderBy: { version: "asc" }, select: { id: true, version: true, status: true } });
-  return { ...a, createdBy: users.find((u) => u.id === a.createdById)?.name ?? null, voidedBy: users.find((u) => u.id === a.voidedById)?.name ?? null, versions, hashOk: sha256(a.terms) === a.termsHash };
+  return { ...a, createdBy: users.find((u) => u.id === a.createdById)?.name ?? null, voidedBy: users.find((u) => u.id === a.voidedById)?.name ?? null, versions, hashOk: sha256(a.terms) === a.termsHash && (!a.file || a.file.sha256 === a.fileSha256) };
 }
 
 /** Void an unsigned agreement and issue a new one with today's wording (e.g. after the terms were edited). */

@@ -1,6 +1,10 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the 12-month income statement export (D-070). Next: the owner's requests of 2026-12-08 (D-068), email per D-071 once the owner agrees.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072). Next: late fees, unpaid short-term holds, co-tenants, staff emails, email setup, Railway.
+
+### Agreement files (2026-12-08)
+- Admin → Agreements (`/admin/agreements`), `src/server/agreements.ts`, migration `20261208090000_agreement_files`. Leases get the property's long-term file as a shared document; stays get the short-term file on their agreement (guest download at `/stay/trips/[token]/agreement/file`). See D-072.
+- Checked: 11 integration tests (`tests/integration/agreement-files.test.ts`), e2e `tests/e2e/agreements.spec.ts`, and a browser run of a guest booking with an attached file (opened, consent wording, then cancelled).
 
 ### Income statement export (2026-12-08)
 - `/api/reports/income-statement?year=&property=`, buttons on both Reports pages. `src/server/reports/income-statement.ts`. See D-070.
