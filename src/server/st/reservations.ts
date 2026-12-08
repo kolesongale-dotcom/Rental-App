@@ -343,3 +343,19 @@ export async function voidStayPayment(ctx: StaffContext, paymentId: string, inpu
   });
 }
 
+
+/**
+ * Keep an unpaid stay's hold (D-083): clears its release time, so the unpaid-release job
+ * (releaseUnpaidStays) no longer cancels it. There is no way to set it back: cancel and rebook.
+ */
+export async function keepReservationHold(ctx: StaffContext, id: string, ip?: string) {
+  const r = await scopedDb(ctx).reservation.findFirst({ where: { id }, select: { id: true, propertyId: true, status: true, releaseUnpaidAt: true, confirmationCode: true } });
+  if (!r) throw new NotFoundError();
+  authorize(ctx, "st.payments.manage", { propertyId: r.propertyId });
+  if (r.status !== "confirmed") throw new ValidationError("Only a confirmed stay waiting for payment can be kept.");
+  if (!r.releaseUnpaidAt) throw new ValidationError("This stay isn't set to be released automatically.");
+  // Conditional write: a release or payment a moment ago wins.
+  const kept = await db.reservation.updateMany({ where: { id: r.id, status: "confirmed", releaseUnpaidAt: { not: null } }, data: { releaseUnpaidAt: null } });
+  if (kept.count !== 1) throw new ValidationError("This stay changed a moment ago. Reload the page.");
+  await audit({ action: "reservation.keep_hold", actorId: ctx.userId, companyId: ctx.companyId, targetType: "Reservation", targetId: r.id, propertyId: r.propertyId, meta: { code: r.confirmationCode, releaseUnpaidAt: r.releaseUnpaidAt.toISOString() }, ip });
+}

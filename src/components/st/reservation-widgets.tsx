@@ -12,7 +12,8 @@ import { formatCents } from "@/lib/money";
 import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from "@/lib/payments/allocate";
 import { OP_LABELS, type ReservationOp } from "@/lib/stays/reservation";
 import type { Quote } from "@/lib/stays/pricing";
-import { createReservationAction, operatorQuoteAction, recordStayPaymentAction, reservationNotesAction, reservationOpAction, sendHostMessageAction, updateGuestAction, voidStayPaymentAction } from "@/app/(staff)/st/actions";
+import { createReservationAction, keepReservationHoldAction, operatorQuoteAction, recordStayPaymentAction, reservationNotesAction, reservationOpAction, sendHostMessageAction, updateGuestAction, voidStayPaymentAction } from "@/app/(staff)/st/actions";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormDialog } from "./dialogs";
 import { CheckRow, DollarInput, FormActions, NativeSelect, StField, TextArea, TextInput } from "./form";
 import { Callout, Section } from "./ui";
@@ -183,6 +184,30 @@ export function ReservationActions({ id, ops }: { id: string; ops: ReservationOp
 }
 
 // ───────────────────────── Payments ─────────────────────────
+
+/** Stop the automatic release of an unpaid stay (D-083). */
+export function KeepHold({ reservationId }: { reservationId: string }) {
+  const [confirm, setConfirm] = useState(false);
+  const { submit, pending } = useSubmit(() => setConfirm(false));
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setConfirm(true)}>
+        Keep this hold
+      </Button>
+      {confirm && (
+        <ConfirmDialog
+          open
+          onOpenChange={setConfirm}
+          title="Keep this hold?"
+          description="This stay will no longer be released automatically if it stays unpaid. You can still cancel it by hand."
+          confirmLabel="Keep this hold"
+          pending={pending}
+          onConfirm={() => submit(() => keepReservationHoldAction(reservationId))}
+        />
+      )}
+    </>
+  );
+}
 
 export function RecordStayPayment({ reservationId, owedCents, today }: { reservationId: string; owedCents: number; today: string }) {
   const [open, setOpen] = useState(false);

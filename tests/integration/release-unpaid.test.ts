@@ -10,7 +10,8 @@ import type { StaffContext } from "@/lib/permissions/context";
 import { memoryOutbox } from "@/lib/mail";
 import { requestQuote, reserve } from "@/server/stay/site";
 import { RELEASE_REASON, runStayJobs } from "@/server/st/booking";
-import { changeReservation, recordStayPayment } from "@/server/st/reservations";
+import { changeReservation, keepReservationHold, recordStayPayment } from "@/server/st/reservations";
+import { ValidationError } from "@/server/errors";
 import { buildWorld, signIn } from "../support/fixtures";
 
 let w: Awaited<ReturnType<typeof buildWorld>>;
@@ -86,5 +87,45 @@ describe("the job", () => {
     expect((await db.reservation.findUniqueOrThrow({ where: { id: paid.id } })).status).toBe("confirmed");
     const off = await db.reservation.findFirstOrThrow({ where: { listing: { slug: "release-off" } } });
     expect(off.status).toBe("confirmed");
+  });
+});
+
+describe("keeping the hold (D-083)", () => {
+  it("clears the release time, and the job no longer cancels the stay", async () => {
+    const r = await book("release-on", 90, "keep@example.com");
+    const before = await db.reservation.findUniqueOrThrow({ where: { id: r.id } });
+    expect(before.releaseUnpaidAt).not.toBeNull();
+    await keepReservationHold(owner, r.id);
+    const s = await db.reservation.findUniqueOrThrow({ where: { id: r.id } });
+    expect(s.releaseUnpaidAt).toBeNull();
+    expect(s.paymentDueAt).toEqual(before.paymentDueAt);
+    await runStayJobs(new Date(before.releaseUnpaidAt!.getTime() + 30 * DAY));
+    expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("confirmed");
+    expect(await db.calendarBlock.count({ where: { reservationId: r.id, status: "active" } })).toBe(1);
+  });
+
+  it("writes an audit row", async () => {
+    const r = await db.reservation.findFirstOrThrow({ where: { guest: { email: "keep@example.com" } } });
+    const row = await db.auditLog.findFirstOrThrow({ where: { action: "reservation.keep_hold", targetId: r.id } });
+    expect(row).toMatchObject({ actorId: w.owner.id, companyId: w.company.id, propertyId: w.propA.id });
+  });
+
+  it("is refused once the release time is already cleared", async () => {
+    const r = await db.reservation.findFirstOrThrow({ where: { guest: { email: "keep@example.com" } } });
+    const again = keepReservationHold(owner, r.id);
+    await expect(again).rejects.toBeInstanceOf(ValidationError);
+    await expect(again).rejects.toThrow(/isn't set to be released/);
+    const off = await db.reservation.findFirstOrThrow({ where: { listing: { slug: "release-off" } } });
+    await expect(keepReservationHold(owner, off.id)).rejects.toThrow(/isn't set to be released/);
+  });
+
+  it("is refused on a stay that isn't confirmed", async () => {
+    const r = await book("release-on", 120, "gone@example.com");
+    await changeReservation(owner, r.id, { op: "cancel", reason: "Guest changed plans." });
+    const cancelled = keepReservationHold(owner, r.id);
+    await expect(cancelled).rejects.toBeInstanceOf(ValidationError);
+    await expect(cancelled).rejects.toThrow(/Only a confirmed stay/);
+    expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).releaseUnpaidAt).not.toBeNull();
+    expect(await db.auditLog.count({ where: { action: "reservation.keep_hold", targetId: r.id } })).toBe(0);
   });
 });

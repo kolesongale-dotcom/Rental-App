@@ -11,7 +11,7 @@ import type { FormState } from "@/server/validation";
 import { checkPrice, createListing, deleteFee, deleteTax, saveFee, saveTax, setListingStatus, updateListing } from "@/server/st/listings";
 import { createRatePlan, deleteSeason, savePolicy, saveSeason, setRatePlanStatus, updateRatePlan } from "@/server/st/rates";
 import { createBlock, releaseBlock } from "@/server/st/calendar";
-import { changeReservation, createReservation, operatorQuote, recordStayPayment, updateReservationNotes, voidStayPayment } from "@/server/st/reservations";
+import { changeReservation, createReservation, keepReservationHold, operatorQuote, recordStayPayment, updateReservationNotes, voidStayPayment } from "@/server/st/reservations";
 import { sendHostMessage, updateGuest } from "@/server/st/guests";
 import { receiveDeposit, reissueAgreement, settleDeposit, updateAgreementTerms } from "@/server/st/stay-ops";
 import { changeChecklist, changeTask, createTask, updateTask } from "@/server/st/tasks";
@@ -153,6 +153,10 @@ export async function reservationNotesAction(reservationId: string, input: unkno
 
 export async function recordStayPaymentAction(reservationId: string, input: unknown) {
   return run("Payment recorded.", async ({ ctx, ip }) => (await recordStayPayment(ctx, id.parse(reservationId), plain.parse(input) as never, ip)).id);
+}
+
+export async function keepReservationHoldAction(reservationId: string) {
+  return run("Hold kept. This stay won't be released automatically.", ({ ctx, ip }) => keepReservationHold(ctx, id.parse(reservationId), ip));
 }
 
 export async function voidStayPaymentAction(paymentId: string, input: unknown) {

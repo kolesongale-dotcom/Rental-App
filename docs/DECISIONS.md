@@ -425,3 +425,7 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-082 · Calendar occupancy counts lease nights and covers the whole year.**
 - The Calendar's Occupancy tile is for the calendar year of the month shown: guest nights plus lease nights booked in that year ÷ nights available. Available is every unit's nights in the year less the nights closed by an owner block or maintenance (the rule Reports already used); preparation nights stay available. Staff close nights with Calendar → Hold nights. The hint gives the counts and how many were leased. Each unit row's monthly "% booked" uses the same rule for that month.
 - Reports (D-069) keep the lodging definitions: lease nights are taken out of "nights for sale", like owner blocks, rather than counted as sold, so the average nightly rate and revenue per available night stay about guest stays.
+
+**D-083 · Staff can keep an unpaid stay's hold.**
+- "Keep this hold" on a reservation clears its release time, so the unpaid-release job (D-074) no longer cancels it. It's offered only while the page says "released … if unpaid": a confirmed stay with nothing paid and a release time set. It needs the stay-payments permission and is audited as `reservation.keep_hold`.
+- The balance and due date stay on the page; only the release line goes. There's no way to turn the release back on: cancel and rebook if needed. The release job itself is unchanged.

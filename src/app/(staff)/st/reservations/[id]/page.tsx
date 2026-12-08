@@ -20,7 +20,7 @@ import { AttentionList, Callout, DescriptionList, DetailGrid, FactGrid, LinkRows
 import { AGREEMENT_STATUS_LABELS, DEPOSIT_STATUS_LABELS, TASK_STATUS_LABELS } from "@/lib/stays/ops";
 import { AGREEMENT_TONE, DEPOSIT_TONE, TASK_TONE } from "@/components/st/ops-tones";
 import { ReceiveDeposit, ReissueAgreement, SettleDeposit } from "@/components/st/ops-widgets";
-import { NotesForm, RecordStayPayment, ReplyForm, ReservationActions, Thread, VoidStayPayment } from "@/components/st/reservation-widgets";
+import { KeepHold, NotesForm, RecordStayPayment, ReplyForm, ReservationActions, Thread, VoidStayPayment } from "@/components/st/reservation-widgets";
 
 export const metadata: Metadata = { title: "Reservation" };
 
@@ -40,6 +40,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
   const manage = can(ctx, "reservations.manage");
   const closed = r.status === "cancelled" || r.status === "declined";
   const live = r.status === "confirmed" || r.status === "in_stay";
+  const releaseHint = !!(r.paymentDueAt && r.balanceCents > 0 && r.releaseUnpaidAt && r.paidCents === 0 && r.status === "confirmed");
   const current = r.agreements.find((a) => a.status !== "void");
   return (
     <>
@@ -65,7 +66,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             { label: "Stay", value: plural(r.nights, "night"), hint: `${formatISODate(r.checkIn)} – ${formatISODate(r.checkOut)}`, icon: CalendarDays },
             { label: "Guests", value: r.adults + r.children, hint: guestCountText(r), icon: UserRound },
             { label: "Total", value: formatCents(r.totalCents), hint: r.depositCents ? `+ ${formatCents(r.depositCents)} deposit` : "no deposit", icon: Receipt },
-            { label: "Still owed", value: formatCents(r.balanceCents), hint: r.paymentDueAt && r.balanceCents > 0 ? `due ${when(r.paymentDueAt)}${r.releaseUnpaidAt && r.paidCents === 0 && r.status === "confirmed" ? `; released ${when(r.releaseUnpaidAt)} if unpaid` : ""}` : PAYMENT_STATE_LABELS[r.paymentState], tone: r.balanceCents > 0 && !closed ? "warning" : "success", icon: CircleDollarSign },
+            { label: "Still owed", value: formatCents(r.balanceCents), hint: r.paymentDueAt && r.balanceCents > 0 ? `due ${when(r.paymentDueAt)}${releaseHint ? `; released ${when(r.releaseUnpaidAt!)} if unpaid` : ""}` : PAYMENT_STATE_LABELS[r.paymentState], tone: r.balanceCents > 0 && !closed ? "warning" : "success", icon: CircleDollarSign },
           ]}
         />
         <DetailGrid
@@ -119,7 +120,15 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                 icon={CircleDollarSign}
                 count={r.payments.length}
                 description={r.paymentLinkUrl ? "The guest pays with your payment link; record what you receive." : "No payment link on this stay; record what you receive."}
-                action={managePay && r.balanceCents > 0 && <RecordStayPayment reservationId={r.id} owedCents={r.balanceCents} today={r.today} />}
+                action={
+                  managePay &&
+                  r.balanceCents > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {releaseHint && <KeepHold reservationId={r.id} />}
+                      <RecordStayPayment reservationId={r.id} owedCents={r.balanceCents} today={r.today} />
+                    </div>
+                  )
+                }
                 flush
               >
                 {r.payments.length ? (
