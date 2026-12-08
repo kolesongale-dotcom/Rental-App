@@ -23,6 +23,7 @@ export type LeaseSummary = {
   status: string;
   startDate: string;
   endDate: string | null;
+  continuesMonthToMonth: boolean;
   rentCents: number;
   depositCents: number;
   depositReceivedOn: string | null;
@@ -50,6 +51,8 @@ const tenantNames = (l: LeaseSummary) => l.tenants.map((t) => t.name).join(", ")
 export function LeaseEditSheet({ lease, open, onOpenChange }: { lease: LeaseSummary; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [v, setV] = useState({
     endDate: lease.endDate ?? "",
+    // An older lease without an end date already rolls month-to-month, so it starts checked.
+    continuesMonthToMonth: lease.endDate ? lease.continuesMonthToMonth : true,
     depositReceivedOn: lease.depositReceivedOn ?? "",
     paymentLinkUrl: lease.paymentLinkUrl ?? "",
     notes: lease.notes ?? "",
@@ -69,7 +72,6 @@ export function LeaseEditSheet({ lease, open, onOpenChange }: { lease: LeaseSumm
         submit(() =>
           updateLeaseAction(lease.id, {
             ...v,
-            endDate: v.endDate || undefined,
             depositReceivedOn: v.depositReceivedOn || undefined,
             occupants: occupants.filter((o) => o.name.trim()),
           }),
@@ -82,12 +84,24 @@ export function LeaseEditSheet({ lease, open, onOpenChange }: { lease: LeaseSumm
       <Field
         id="endDate"
         label="Lease end date"
-        optional
         error={errors.endDate}
-        hint={active ? "Leave empty for month-to-month. To end the lease early, use Move Out." : "Only an active lease's end date can change."}
+        hint={
+          !active
+            ? "Only an active lease's end date can change."
+            : !lease.endDate
+              ? "This lease has no end date yet. Enter one to save. To end the lease early, use Move Out."
+              : "To end the lease early, use Move Out."
+        }
       >
         <Input id="endDate" type="date" value={v.endDate} min={lease.startDate} disabled={!active} onChange={(e) => setV((p) => ({ ...p, endDate: e.target.value }))} />
       </Field>
+      <label htmlFor="continuesMonthToMonth" className="flex items-start gap-3">
+        <Checkbox id="continuesMonthToMonth" checked={v.continuesMonthToMonth} onCheckedChange={(c) => setV((p) => ({ ...p, continuesMonthToMonth: c === true }))} disabled={!active} className="mt-0.5" />
+        <span className="space-y-0.5">
+          <span className="block text-sm font-medium">Continues month-to-month after this date</span>
+          <span className="block text-xs text-muted-foreground">Rent keeps being billed each period until someone moves out. Unchecked, the lease expires and billing stops.</span>
+        </span>
+      </label>
       <Field id="depositReceivedOn" label="Deposit received on" optional error={errors.depositReceivedOn}>
         <DateInput id="depositReceivedOn" value={v.depositReceivedOn} onChange={(x) => setV((p) => ({ ...p, depositReceivedOn: x }))} />
       </Field>

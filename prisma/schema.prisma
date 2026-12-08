@@ -414,42 +414,44 @@ enum LeaseStatus {
 }
 
 model Lease {
-  id                String          @id @default(cuid())
-  companyId         String
-  company           Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  propertyId        String
-  property          Property        @relation(fields: [propertyId], references: [id], onDelete: Restrict)
-  unitId            String
-  unit              Unit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
-  reference         String
-  primaryTenantId   String
-  primaryTenant     Tenant          @relation("PrimaryTenant", fields: [primaryTenantId], references: [id], onDelete: Restrict)
-  startDate         DateTime        @db.Date
-  endDate           DateTime?       @db.Date
-  rentCents         Int
-  billingInterval   BillingInterval @default(month)
-  billingCount      Int             @default(1)
-  billingStrategy   BillingStrategy @default(advance)
-  dueDay            Int             @default(1)
-  prorate           Boolean         @default(true)
-  depositCents      Int             @default(0)
-  depositReceivedOn DateTime?       @db.Date
-  paymentLinkUrl    String?
+  id                    String          @id @default(cuid())
+  companyId             String
+  company               Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  propertyId            String
+  property              Property        @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId                String
+  unit                  Unit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  reference             String
+  primaryTenantId       String
+  primaryTenant         Tenant          @relation("PrimaryTenant", fields: [primaryTenantId], references: [id], onDelete: Restrict)
+  startDate             DateTime        @db.Date
+  endDate               DateTime?       @db.Date
+  /// D-080: keep billing month-to-month after endDate instead of expiring. Null endDate (older leases) is month-to-month regardless.
+  continuesMonthToMonth Boolean         @default(false)
+  rentCents             Int
+  billingInterval       BillingInterval @default(month)
+  billingCount          Int             @default(1)
+  billingStrategy       BillingStrategy @default(advance)
+  dueDay                Int             @default(1)
+  prorate               Boolean         @default(true)
+  depositCents          Int             @default(0)
+  depositReceivedOn     DateTime?       @db.Date
+  paymentLinkUrl        String?
   /// Late fee for this lease (D-073); null type = the company's setting.
-  lateFeeType       LateFeeType?
-  lateFeeAmount     Int?
-  lateFeeGraceDays  Int?
-  lateFeesSince     DateTime?       @db.Date
-  status            LeaseStatus     @default(active)
-  previousLeaseId   String?         @unique
-  previousLease     Lease?          @relation("Renewal", fields: [previousLeaseId], references: [id], onDelete: Restrict)
-  nextLease         Lease?          @relation("Renewal")
-  terminationDate   DateTime?       @db.Date
-  moveOutReason     String?
-  notes             String?
-  createdById       String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  lateFeeType           LateFeeType?
+  lateFeeAmount         Int?
+  lateFeeGraceDays      Int?
+  lateFeesSince         DateTime?       @db.Date
+  status                LeaseStatus     @default(active)
+  previousLeaseId       String?         @unique
+  previousLease         Lease?          @relation("Renewal", fields: [previousLeaseId], references: [id], onDelete: Restrict)
+  nextLease             Lease?          @relation("Renewal")
+  terminationDate       DateTime?       @db.Date
+  moveOutReason         String?
+  notes                 String?
+  createdById           String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
 
   tenants           LeaseTenant[]
   occupants         Occupant[]

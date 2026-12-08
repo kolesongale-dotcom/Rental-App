@@ -57,7 +57,8 @@ export async function ltOverview(ctx: StaffContext, propertyId: string | null) {
 
   const ending = can(ctx, "leases.view")
     ? await sdb.lease.findMany({
-        where: { ...prop, status: "active", endDate: { gte: toDb(today), lte: toDb(addDays(today, 60)) } },
+        // Leases that continue month-to-month don't end there, so they aren't listed (D-080).
+        where: { ...prop, status: "active", continuesMonthToMonth: false, endDate: { gte: toDb(today), lte: toDb(addDays(today, 60)) } },
         orderBy: { endDate: "asc" },
         take: 5,
         select: { id: true, reference: true, endDate: true, unit: { select: { name: true } }, property: { select: { name: true } }, primaryTenant: { select: { firstName: true, lastName: true } } },

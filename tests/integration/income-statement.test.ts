@@ -33,7 +33,7 @@ beforeAll(async () => {
   ({ ctx: managerA } = await signIn(w.managerA.id));
   ({ ctx: staffNone } = await signIn(w.staffNone.id));
   const t = await createTenant(owner, { firstName: "Ivy", lastName: "Income", phone: "215-555-0111" });
-  const leaseId = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: startOfMonth(today), rent: "1000", dueDay: 1 })).leaseId;
+  const leaseId = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "1000", dueDay: 1 })).leaseId;
   const first = await db.invoice.findFirstOrThrow({ where: { leaseId }, orderBy: { dueDate: "asc" } });
   await adjustInvoice(owner, first.id, { type: "charge", amount: "50", reason: "Late fee" });
   await recordPayment(owner, leaseId, { amount: "1,050", receivedOn: today, method: "check", invoiceId: first.id });

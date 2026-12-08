@@ -39,10 +39,10 @@ beforeAll(async () => {
   const start = addMonths(startOfMonth(today), -1);
   const a = await createTenant(owner, { firstName: "Paula", lastName: "Payer", phone: "215-555-0101", email: "paula@test.dev" });
   const a2 = await createTenant(owner, { firstName: "Quinn", lastName: "Payer", phone: "215-555-0102" });
-  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [a.id, a2.id], startDate: start, rent: "1000", dueDay: 1 })).leaseId;
+  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [a.id, a2.id], startDate: start, endDate: "2099-12-31", rent: "1000", dueDay: 1 })).leaseId;
   const b = await createTenant(owner, { firstName: "Bea", lastName: "Other", phone: "609-555-0103", email: "bea@test.dev" });
   const unitB2 = await createUnit(owner, w.propB.id, { name: "B2", status: "available" });
-  leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [b.id], startDate: start, rent: "800", dueDay: 1 })).leaseId;
+  leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [b.id], startDate: start, endDate: "2099-12-31", rent: "800", dueDay: 1 })).leaseId;
 });
 
 describe("recording payments", () => {

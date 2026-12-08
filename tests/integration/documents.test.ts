@@ -48,10 +48,10 @@ beforeAll(async () => {
   ({ ctx: owner, token: ownerToken } = await signIn(w.owner.id));
   ({ ctx: managerA, token: managerToken } = await signIn(w.managerA.id));
   tenantA = (await createTenant(owner, { firstName: "Doc", lastName: "Holder", phone: "215-555-0120" })).id;
-  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [tenantA], startDate: today, rent: "1000" })).leaseId;
+  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [tenantA], startDate: today, endDate: "2099-12-31", rent: "1000" })).leaseId;
   const tB = (await createTenant(owner, { firstName: "Bee", lastName: "Elsewhere", phone: "609-555-0121" })).id;
   const unitB2 = await createUnit(owner, w.propB.id, { name: "B2", status: "available" });
-  leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [tB], startDate: today, rent: "900" })).leaseId;
+  leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [tB], startDate: today, endDate: "2099-12-31", rent: "900" })).leaseId;
 });
 
 describe("file checks", () => {

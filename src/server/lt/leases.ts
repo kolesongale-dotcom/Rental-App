@@ -105,7 +105,9 @@ export const leaseCreateInput = z
     unitId: z.string().min(1, "Choose a unit."),
     tenantIds: z.array(z.string().min(1)).min(1, "Select at least one tenant.").max(20),
     startDate: date("Enter the move-in date."),
+    // Required for a new lease (checked in createLease); adding a co-tenant to a lease sends none.
     endDate: optionalDate,
+    continuesMonthToMonth: z.boolean().default(false),
     rent: dollars("the rent").optional(),
     billingInterval: z.enum(["month", "week", "year"]).default("month"),
     billingCount: z.coerce.number().int().min(1).max(12).default(1),
@@ -168,6 +170,7 @@ function toLeaseRow(l: LeaseWithList, today: ISODate) {
     status: l.status,
     startDate: fromDb(l.startDate),
     endDate: fromDb(l.endDate),
+    continuesMonthToMonth: l.continuesMonthToMonth,
     terminationDate: fromDb(l.terminationDate),
     rentCents: l.rentCents,
     billingInterval: l.billingInterval,
@@ -250,7 +253,9 @@ export async function leaseTable(
   const stats = {
     activeLeases: active.length,
     overdueCents: rows.reduce((n, r) => n + r.overdueCents, 0),
-    expiringSoon: active.filter((r) => r.endDate && r.endDate >= today && r.endDate <= addDays(today, 60)).length,
+    // A lease that continues month-to-month doesn't lapse, so it isn't "expiring" (D-080).
+    expiringSoon: active.filter((r) => r.endDate && !r.continuesMonthToMonth && r.endDate >= today && r.endDate <= addDays(today, 60)).length,
+    rolling: active.filter((r) => r.continuesMonthToMonth).length,
     monthlyRentRollCents: active.reduce((n, r) => n + r.monthlyEquivalentCents, 0),
   };
   const page = data.slice((p.page - 1) * p.per_page, p.page * p.per_page);
@@ -373,6 +378,7 @@ export async function createLease(ctx: StaffContext, input: z.input<typeof lease
 
     checkCapacity(fresh.capacity, 0, tenantIds.length);
     await checkWholePropertyConflict(tx, fresh);
+    if (!d.endDate) throw new ValidationError("Enter the lease end date.", "endDate");
     if (d.rent === undefined) throw new ValidationError("Enter the rent.", "rent");
     const reference = await nextNumber(plain(tx), ctx.companyId, "lease", Number(today.slice(0, 4)));
     const lease = await tx.lease.create({
@@ -384,6 +390,7 @@ export async function createLease(ctx: StaffContext, input: z.input<typeof lease
         primaryTenantId: tenantIds[0],
         startDate: toDb(d.startDate),
         endDate: toDb(d.endDate),
+        continuesMonthToMonth: d.continuesMonthToMonth,
         rentCents: d.rent,
         billingInterval: d.billingInterval,
         billingCount: d.billingCount,
@@ -420,7 +427,10 @@ export async function createLease(ctx: StaffContext, input: z.input<typeof lease
 // ───────────────────────── Edit ─────────────────────────
 
 export const leaseUpdateInput = z.object({
-  endDate: optionalDate,
+  // Required: an older lease without one (month-to-month) gets one the first time it's edited (D-080).
+  endDate: date("Enter the lease end date."),
+  /** Left out: keep the lease's current setting. */
+  continuesMonthToMonth: z.boolean().optional(),
   depositReceivedOn: optionalDate,
   paymentLinkUrl: paymentLink,
   notes: optionalText(4000),
@@ -438,10 +448,13 @@ export async function updateLease(ctx: StaffContext, id: string, input: z.input<
   if (!lease) throw new NotFoundError();
   authorize(ctx, "leases.update", { propertyId: lease.propertyId });
   const start = fromDb(lease.startDate);
-  if (d.endDate && d.endDate < start) throw new ValidationError("The end date must be after the start date.", "endDate");
+  if (d.endDate < start) throw new ValidationError("The end date must be after the start date.", "endDate");
+  const rolling = d.continuesMonthToMonth ?? lease.continuesMonthToMonth;
   const endChanged = d.endDate !== fromDb(lease.endDate);
-  if (endChanged && lease.status !== "active") throw new ValidationError("Only an active lease's end date can change.", "endDate");
-  if (endChanged && d.endDate) {
+  const rollingChanged = rolling !== lease.continuesMonthToMonth;
+  if ((endChanged || rollingChanged) && lease.status !== "active") throw new ValidationError("Only an active lease's end date can change.", "endDate");
+  // A lease that continues month-to-month is billed past its end date, so later invoices are expected.
+  if ((endChanged || rollingChanged) && !rolling) {
     const beyond = await sdb.invoice.count({
       where: { leaseId: id, kind: "rent", status: { not: "void" }, periodStart: { gt: toDb(d.endDate) } },
     });
@@ -454,6 +467,7 @@ export async function updateLease(ctx: StaffContext, id: string, input: z.input<
       where: { id },
       data: {
         endDate: toDb(d.endDate),
+        continuesMonthToMonth: rolling,
         depositReceivedOn: toDb(d.depositReceivedOn),
         paymentLinkUrl: d.paymentLinkUrl,
         notes: d.notes,
@@ -467,7 +481,7 @@ export async function updateLease(ctx: StaffContext, id: string, input: z.input<
         data: { paymentLinkUrl: d.paymentLinkUrl },
       });
     }
-    if (endChanged && lease.status === "active") await generateForLease(plain(tx), id, await companyToday(ctx.companyId));
+    if ((endChanged || rollingChanged) && lease.status === "active") await generateForLease(plain(tx), id, await companyToday(ctx.companyId));
   });
   await audit({ action: "leases.update", actorId: ctx.userId, companyId: ctx.companyId, targetType: "lease", targetId: id, propertyId: lease.propertyId, ip });
 }
@@ -489,9 +503,11 @@ export async function renewLease(ctx: StaffContext, id: string, input: z.input<t
   if (!lease) throw new NotFoundError();
   authorize(ctx, "leases.renew", { propertyId: lease.propertyId });
   if (lease.status !== "active" && lease.status !== "expired") throw new ValidationError("Only active or expired leases can be renewed.");
+  // Only older leases without an end date are refused; a lease that continues month-to-month has one (D-080).
   if (!lease.endDate) {
     throw new ValidationError("This lease is month-to-month (no end date), so there is nothing to renew. Edit it to set an end date first.");
   }
+  const leaseEnd = fromDb(lease.endDate);
   if (lease.unit.status === "maintenance" || lease.unit.status === "unavailable") throw new ValidationError("This unit is not available for lease.");
   const today = await companyToday(ctx.companyId);
   const overdue = await sdb.invoice.aggregate({
@@ -502,14 +518,31 @@ export async function renewLease(ctx: StaffContext, id: string, input: z.input<t
   if (balance > 0 && !d.confirmedOutstanding) {
     throw new ValidationError("This lease has an overdue balance. Confirm to renew anyway.", "confirmedOutstanding");
   }
-  const newStart = addDays(fromDb(lease.endDate), 1);
   const months = d.extensionUnit === "years" ? d.extensionValue * 12 : d.extensionValue;
-  const newEnd = addDays(addMonths(newStart, months), -1);
+  let newStart = addDays(leaseEnd, 1);
+  let newEnd = addDays(addMonths(newStart, months), -1);
 
   const newId = await sdb.$transaction(async (tx) => {
     await lockUnit(tx, lease.unitId);
     const other = await tx.lease.count({ where: { unitId: lease.unitId, status: "active", id: { not: id } } });
     if (other) throw new ValidationError("This unit already has another active lease.");
+    if (lease.continuesMonthToMonth) {
+      // Holdover months past the end date were billed on this lease. Unpaid ones are voided and the new
+      // lease bills them at the new rent; if any were paid, the new term starts after the last of them.
+      await tx.invoice.updateMany({
+        where: { leaseId: id, kind: "rent", status: "pending", paidCents: 0, periodStart: { gt: toDb(leaseEnd) } },
+        data: { status: "void", voidedAt: new Date(), voidedById: ctx.userId, voidReason: "Lease renewed" },
+      });
+      const lastKept = await tx.invoice.findFirst({
+        where: { leaseId: id, kind: "rent", status: { not: "void" }, periodStart: { gt: toDb(leaseEnd) }, periodEnd: { not: null } },
+        orderBy: { periodEnd: "desc" },
+        select: { periodEnd: true },
+      });
+      if (lastKept?.periodEnd) {
+        newStart = addDays(fromDb(lastKept.periodEnd), 1);
+        newEnd = addDays(addMonths(newStart, months), -1);
+      }
+    }
     await tx.lease.update({ where: { id }, data: { status: "renewed" } });
     const reference = await nextNumber(plain(tx), ctx.companyId, "lease", Number(today.slice(0, 4)));
     const next = await tx.lease.create({
@@ -522,6 +555,7 @@ export async function renewLease(ctx: StaffContext, id: string, input: z.input<t
         primaryTenantId: lease.primaryTenantId,
         startDate: toDb(newStart),
         endDate: toDb(newEnd),
+        continuesMonthToMonth: lease.continuesMonthToMonth,
         rentCents: d.rent,
         billingInterval: lease.billingInterval,
         billingCount: lease.billingCount,
@@ -729,6 +763,7 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
             primaryTenantId: lease.primaryTenantId,
             startDate: toDb(start),
             endDate: lease.endDate && fromDb(lease.endDate) > start ? lease.endDate : null,
+            continuesMonthToMonth: lease.continuesMonthToMonth,
             rentCents: d.targetRent ?? lease.rentCents,
             billingInterval: lease.billingInterval,
             billingCount: lease.billingCount,

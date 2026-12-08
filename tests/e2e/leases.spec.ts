@@ -32,6 +32,11 @@ test("assign tenant → invoices → adjust → payment → receipt → void →
   await expect(sheet.getByRole("heading", { name: "Assign Tenant" })).toBeVisible();
   await sheet.getByRole("checkbox", { name: /Riley Ortiz/ }).click();
   await expect(sheet.getByRole("textbox", { name: "Rent", exact: true })).toHaveValue("1450.00"); // asking rent pre-filled
+  // The end date is required, and the lease rolls month-to-month after it unless unchecked (D-080).
+  const end = new Date();
+  end.setFullYear(end.getFullYear() + 1);
+  await sheet.getByLabel("Lease end date").fill(end.toISOString().slice(0, 10));
+  await expect(sheet.getByRole("checkbox", { name: /Continues month-to-month/ })).toBeChecked();
   await sheet.getByRole("button", { name: "Create Lease" }).click();
 
   await expect(page).toHaveURL(/\/lt\/leases\/[^/]+$/);

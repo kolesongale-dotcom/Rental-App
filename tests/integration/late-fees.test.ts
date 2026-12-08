@@ -30,10 +30,10 @@ beforeAll(async () => {
   ({ ctx: managerA } = await signIn(w.managerA.id));
   const p = await createTenant(owner, { firstName: "Pat", lastName: "Primary", phone: "215-555-0101", email: "pat.primary@example.com" });
   const c = await createTenant(owner, { firstName: "Cal", lastName: "Cotenant", phone: "215-555-0102", email: "cal.cotenant@example.com" });
-  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [p.id, c.id], startDate: start, rent: "1000", dueDay: 1 })).leaseId;
+  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [p.id, c.id], startDate: start, endDate: "2099-12-31", rent: "1000", dueDay: 1 })).leaseId;
   const unitB = await db.unit.update({ where: { id: w.unitB.id }, data: { kind: "long_term" } });
   const q = await createTenant(owner, { firstName: "Quin", lastName: "Percent", phone: "215-555-0103", email: "quin@example.com" });
-  leaseB = (await createLease(owner, { unitId: unitB.id, tenantIds: [q.id], startDate: start, rent: "1200", dueDay: 1 })).leaseId;
+  leaseB = (await createLease(owner, { unitId: unitB.id, tenantIds: [q.id], startDate: start, endDate: "2099-12-31", rent: "1200", dueDay: 1 })).leaseId;
 });
 
 describe("settings", () => {

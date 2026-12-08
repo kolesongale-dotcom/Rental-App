@@ -245,6 +245,7 @@ export async function portalLeases(t: TenantContext) {
       status: true,
       startDate: true,
       endDate: true,
+      continuesMonthToMonth: true,
       rentCents: true,
       depositCents: true,
       dueDay: true,

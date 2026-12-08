@@ -51,6 +51,8 @@ export function LeaseFormSheet({
   const [v, setV] = useState({
     startDate: today,
     endDate: "",
+    // Holdover is the normal outcome for a long-term unit (D-080).
+    continuesMonthToMonth: true,
     rent: unit?.rate ? centsToInput(unit.rate.amountCents) : "",
     billingInterval: unit?.rate?.interval ?? "month",
     billingCount: String(unit?.rate?.intervalCount ?? 1),
@@ -176,10 +178,17 @@ export function LeaseFormSheet({
               <Field id="startDate" label="Move-in date" error={errors.startDate}>
                 <DateInput id="startDate" value={v.startDate} onChange={(x) => set("startDate", x)} invalid={!!errors.startDate} />
               </Field>
-              <Field id="endDate" label="Lease end date" optional error={errors.endDate} hint="Leave empty for month-to-month">
+              <Field id="endDate" label="Lease end date" error={errors.endDate}>
                 <DateInput id="endDate" value={v.endDate} min={v.startDate} onChange={(x) => set("endDate", x)} invalid={!!errors.endDate} />
               </Field>
             </div>
+            <label htmlFor="continuesMonthToMonth" className="flex items-start gap-3">
+              <Checkbox id="continuesMonthToMonth" checked={v.continuesMonthToMonth} onCheckedChange={(c) => set("continuesMonthToMonth", c === true)} className="mt-0.5" />
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">Continues month-to-month after this date</span>
+                <span className="block text-xs text-muted-foreground">Rent keeps being billed each period until someone moves out. Unchecked, the lease expires and billing stops.</span>
+              </span>
+            </label>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field id="rent" label="Rent" error={errors.rent} className="sm:col-span-1">
                 <MoneyInput id="rent" value={v.rent} onChange={(x) => set("rent", x)} invalid={!!errors.rent} />

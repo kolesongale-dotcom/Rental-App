@@ -29,7 +29,7 @@ beforeAll(async () => {
   const taxes = (await expenseCategories(owner)).find((c) => c.name === "Taxes")!.id;
   // Property A: $1,000 rent paid, $200 repairs, $50 voided.
   const tA = (await createTenant(owner, { firstName: "Ada", lastName: "Paid", phone: "215-555-0130" })).id;
-  const leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [tA], startDate: startOfMonth(today), rent: "1000" })).leaseId;
+  const leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [tA], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "1000" })).leaseId;
   const depsA = await paymentDeps(owner, leaseA);
   await recordPayment(owner, leaseA, { amount: "1000", receivedOn: today, method: "check", invoiceId: depsA.openInvoices[0]?.id });
   await recordExpense(owner, { propertyId: w.propA.id, categoryId: repairs, incurredOn: today, amount: "200" });
@@ -38,7 +38,7 @@ beforeAll(async () => {
   // Property B: $700 taxes, nothing collected.
   const unitB2 = await createUnit(owner, w.propB.id, { name: "B2", status: "available" });
   const tB = (await createTenant(owner, { firstName: "Bo", lastName: "Owing", phone: "609-555-0131" })).id;
-  await createLease(owner, { unitId: unitB2.id, tenantIds: [tB], startDate: startOfMonth(today), rent: "900" });
+  await createLease(owner, { unitId: unitB2.id, tenantIds: [tB], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "900" });
   await recordExpense(owner, { propertyId: w.propB.id, categoryId: taxes, incurredOn: today, amount: "700" });
 });
 

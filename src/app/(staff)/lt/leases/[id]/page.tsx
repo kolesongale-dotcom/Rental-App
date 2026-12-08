@@ -9,7 +9,7 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { formatISODate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { billingLabel } from "@/lib/leases/schedule";
-import { dueDayText } from "@/components/lt/lease-format";
+import { dueDayText, endText } from "@/components/lt/lease-format";
 import { LeaseFrame, loadLeaseFrame } from "./frame";
 import { getLeaseLateFee } from "@/server/lt/late-fees";
 import { LeaseLateFeeButton } from "@/components/lt/late-fee-forms";
@@ -84,7 +84,7 @@ export default async function LeaseOverviewPage({ params }: { params: Promise<{ 
               </Link>
             </Row>
             <Row label="Start">{formatISODate(l.startDate)}</Row>
-            <Row label="End">{l.endDate ? formatISODate(l.endDate) : "Month-to-month"}</Row>
+            <Row label="End">{endText(l)}</Row>
             {l.terminationDate && <Row label="Move-out recorded">{formatISODate(l.terminationDate)}</Row>}
             {l.moveOutReason && <Row label="Move-out reason">{REASONS[l.moveOutReason] ?? l.moveOutReason}</Row>}
             <Row label="Rent">

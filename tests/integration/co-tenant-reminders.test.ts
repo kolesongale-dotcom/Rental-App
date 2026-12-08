@@ -18,7 +18,7 @@ beforeAll(async () => {
   const p = await createTenant(owner, { firstName: "Pia", lastName: "Primary", phone: "215-555-0111", email: "pia@example.com" });
   const c = await createTenant(owner, { firstName: "Cy", lastName: "Cotenant", phone: "215-555-0112", email: "cy@example.com" });
   const n = await createTenant(owner, { firstName: "No", lastName: "Email", phone: "215-555-0113" });
-  leaseId = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [p.id, c.id, n.id], startDate: startOfMonth(today), rent: "900", dueDay: 1 })).leaseId;
+  leaseId = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [p.id, c.id, n.id], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "900", dueDay: 1 })).leaseId;
   await updateReminderSettings(owner, { enabled: true, daysBefore: 3, overdueDays: "1, 3" });
 });
 

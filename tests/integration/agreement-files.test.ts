@@ -68,14 +68,14 @@ describe("long-term: attached when a lease starts", () => {
     await expect(assignPropertyAgreement(owner, w.propA.id, { kind: "short_term", templateId: nj.id })).rejects.toThrow(/current agreement of that kind/);
 
     const t = await createTenant(owner, { firstName: "Lea", lastName: "Sign", phone: "215-555-0199" });
-    const { leaseId } = await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: startOfMonth(today), rent: "900", dueDay: 1 });
+    const { leaseId } = await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "900", dueDay: 1 });
     const doc = await db.document.findFirstOrThrow({ where: { leaseId, type: "lease_agreement" } });
     expect(doc).toMatchObject({ title: "NJ lease", sharedWithTenant: true, fileId: nj.file.id, propertyId: w.propA.id });
 
     // Property B has no choice: the default (PA) is used.
     const unitB = await db.unit.update({ where: { id: w.unitB.id }, data: { kind: "long_term" } });
     const t2 = await createTenant(owner, { firstName: "Bo", lastName: "Default", phone: "215-555-0198" });
-    const b = await createLease(owner, { unitId: unitB.id, tenantIds: [t2.id], startDate: startOfMonth(today), rent: "900", dueDay: 1 });
+    const b = await createLease(owner, { unitId: unitB.id, tenantIds: [t2.id], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "900", dueDay: 1 });
     expect((await db.document.findFirstOrThrow({ where: { leaseId: b.leaseId, type: "lease_agreement" } })).fileId).toBe(pa.file.id);
   });
 

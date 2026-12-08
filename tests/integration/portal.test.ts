@@ -51,9 +51,9 @@ beforeAll(async () => {
   ({ ctx: managerA } = await signIn(w.managerA.id));
   ann = (await createTenant(owner, { firstName: "Ann", lastName: "Portal", phone: "215-555-0140", email: "ann@example.com" })).id;
   bob = (await createTenant(owner, { firstName: "Bob", lastName: "Other", phone: "609-555-0141", email: "bob@example.com" })).id;
-  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [ann], startDate: startOfMonth(today), rent: "1200" })).leaseId;
+  leaseA = (await createLease(owner, { unitId: w.unitA.id, tenantIds: [ann], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "1200" })).leaseId;
   const unitB2 = await createUnit(owner, w.propB.id, { name: "B2", status: "available" });
-  leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [bob], startDate: startOfMonth(today), rent: "900" })).leaseId;
+  leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [bob], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "900" })).leaseId;
 });
 
 describe("portal sign-in", () => {

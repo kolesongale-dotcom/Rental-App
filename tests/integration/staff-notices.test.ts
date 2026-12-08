@@ -75,7 +75,7 @@ describe("events", () => {
 
   it("tenant payment reports and repair requests", async () => {
     const t = await createTenant(owner, { firstName: "Tia", lastName: "Tenant", phone: "215-555-0150", email: "tia@example.com" });
-    const { leaseId } = await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: startOfMonth(today), rent: "1000" });
+    const { leaseId } = await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "1000" });
     const tc = { tenantId: t.id, companyId: w.company.id, accountId: "acct", sessionId: "s", name: "Tia Tenant", firstName: "Tia", email: "tia@example.com", companyName: "Test Co" } as TenantContext;
     memoryOutbox.length = 0;
     await reportPayment(tc, { leaseId, amount: "250", receivedOn: today, method: "zelle", reference: "Z-9" }, null);

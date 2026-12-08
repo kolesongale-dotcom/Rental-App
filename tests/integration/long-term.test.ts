@@ -7,9 +7,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
-import { addDays, addMonths, fromDb, startOfMonth, todayIn, toDb } from "@/lib/dates";
+import { addDays, addMonths, endOfMonth, fromDb, startOfMonth, todayIn, toDb } from "@/lib/dates";
 import { createTenant, tenantTable, getTenant } from "@/server/lt/tenants";
-import { createLease, getLease, leaseTable, moveOutLease, renewLease, settleDeposit } from "@/server/lt/leases";
+import { createLease, getLease, leaseTable, moveOutLease, renewLease, settleDeposit, updateLease } from "@/server/lt/leases";
+import { endText, termText } from "@/components/lt/lease-format";
 import { adjustInvoice, createManualInvoice, getInvoice, invoiceTable, voidInvoice } from "@/server/lt/invoices";
 import { expireLeases, generateAllInvoices, generationHorizon } from "@/server/lt/invoice-engine";
 import { createUnit, getUnitWorkspace, leasableUnits, propertyTable, setUnitRate, unitTable, updateUnit } from "@/server/portfolio";
@@ -37,7 +38,7 @@ describe("lease creation and invoice generation", () => {
   it("creates a lease, marks the unit occupied and bills through the horizon", async () => {
     const t = await tenant(owner, "Ada");
     const start = addMonths(startOfMonth(today), -1);
-    const r = await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: start, rent: "1,500", deposit: "1500", dueDay: 1 });
+    const r = await createLease(owner, { unitId: w.unitA.id, tenantIds: [t.id], startDate: start, endDate: "2099-12-31", rent: "1,500", deposit: "1500", dueDay: 1 });
     leaseId = r.leaseId;
     expect(r.joined).toBe(false);
     const unit = await db.unit.findUniqueOrThrow({ where: { id: w.unitA.id } });
@@ -72,7 +73,7 @@ describe("lease creation and invoice generation", () => {
   it("a tenant cannot be on two active leases", async () => {
     const unit2 = await createUnit(owner, w.propA.id, { name: "A2", status: "available" });
     const ada = (await db.tenant.findFirstOrThrow({ where: { firstName: "Ada" } })).id;
-    await expect(createLease(owner, { unitId: unit2.id, tenantIds: [ada], startDate: today, rent: "900" })).rejects.toThrow(/already has an active lease/);
+    await expect(createLease(owner, { unitId: unit2.id, tenantIds: [ada], startDate: today, endDate: "2099-12-31", rent: "900" })).rejects.toThrow(/already has an active lease/);
   });
 
   it("lists leases with stats and rent status", async () => {
@@ -161,7 +162,7 @@ describe("property isolation for long-term data", () => {
     const unitB2 = await createUnit(owner, w.propB.id, { name: "B2", status: "available" });
     const t = await tenant(owner, "Bea", "Bravo");
     tenantB = t.id;
-    leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [t.id], startDate: today, rent: "1200" })).leaseId;
+    leaseB = (await createLease(owner, { unitId: unitB2.id, tenantIds: [t.id], startDate: today, endDate: "2099-12-31", rent: "1200" })).leaseId;
     invoiceB = (await db.invoice.findFirstOrThrow({ where: { leaseId: leaseB } })).id;
   });
 
@@ -304,7 +305,7 @@ describe("unit kinds: short-term units from the UI", () => {
   it("refuses short-term for a unit with a lease or a rate", async () => {
     const u = await createUnit(owner, w.propA.id, { ...base, name: "Kind Leased" });
     const t = await createTenant(owner, { firstName: "Kim", lastName: "Kind", phone: "215-555-0171" });
-    await createLease(owner, { unitId: u.id, tenantIds: [t.id], startDate: startOfMonth(today), rent: "900" });
+    await createLease(owner, { unitId: u.id, tenantIds: [t.id], startDate: startOfMonth(today), endDate: "2099-12-31", rent: "900" });
     await expect(updateUnit(owner, w.propA.id, u.id, { ...base, status: "occupied", name: "Kind Leased", kind: "short_term" })).rejects.toThrow(
       "This unit has long-term records. Archive them before making it short-term.",
     );
@@ -341,5 +342,97 @@ describe("unit kinds: short-term units from the UI", () => {
     const ids = (await leasableUnits(owner)).map((u) => u.id);
     expect(ids).toContain(lt.id);
     expect(ids).not.toContain(st.id);
+  });
+});
+
+describe("lease end dates and month-to-month rollover (D-080)", () => {
+  let n = 0;
+  /** A fresh unit and tenant, so each lease here stands alone. */
+  async function place(name: string) {
+    n++;
+    const u = await createUnit(owner, w.propA.id, { name: `Roll ${n}`, status: "available" });
+    const t = await tenant(owner, name, `Roll${n}`);
+    return { unitId: u.id, tenantIds: [t.id] };
+  }
+  const rentInvoices = (leaseId: string) =>
+    db.invoice.findMany({ where: { leaseId, kind: "rent", status: { not: "void" } }, orderBy: { periodStart: "asc" }, select: { periodStart: true, periodEnd: true, totalCents: true } });
+  const thisMonth = startOfMonth(today);
+  const lastMonth = addMonths(thisMonth, -1);
+
+  it("a new lease needs an end date", async () => {
+    await expect(createLease(owner, { ...(await place("Nora")), startDate: today, rent: "900" })).rejects.toThrow("Enter the lease end date.");
+  });
+
+  it("a rolling lease whose end date passed last month keeps billing full periods at full rent", async () => {
+    const start = addMonths(thisMonth, -3);
+    const end = addDays(lastMonth, 14); // the 15th of last month
+    const { leaseId } = await createLease(owner, { ...(await place("Rory")), startDate: start, endDate: end, continuesMonthToMonth: true, rent: "1000", prorate: true, dueDay: 1 });
+    await expireLeases();
+    await generateAllInvoices();
+    expect((await db.lease.findUniqueOrThrow({ where: { id: leaseId } })).status).toBe("active");
+    const rows = await rentInvoices(leaseId);
+    const now = rows.find((i) => fromDb(i.periodStart) === thisMonth);
+    expect(now).toMatchObject({ totalCents: 100_000 });
+    expect(fromDb(now!.periodEnd)).toBe(endOfMonth(thisMonth));
+    // The month the term ended isn't cut short either.
+    expect(rows.find((i) => fromDb(i.periodStart) === lastMonth)).toMatchObject({ totalCents: 100_000 });
+    expect(new Set(rows.map((i) => fromDb(i.periodStart))).size).toBe(rows.length);
+  });
+
+  it("a lease that doesn't roll over expires after its end date and stops billing", async () => {
+    const { leaseId } = await createLease(owner, { ...(await place("Finn")), startDate: addMonths(thisMonth, -3), endDate: addDays(thisMonth, -1), continuesMonthToMonth: false, rent: "1000" });
+    await expireLeases();
+    await generateAllInvoices();
+    expect((await db.lease.findUniqueOrThrow({ where: { id: leaseId } })).status).toBe("expired");
+    const rows = await rentInvoices(leaseId);
+    expect(rows.every((i) => fromDb(i.periodStart)! < thisMonth)).toBe(true);
+  });
+
+  it("shows the three kinds of end", () => {
+    expect(termText({ startDate: "2025-06-01", endDate: "2026-05-31" })).toBe("06/01/2025 – 05/31/2026");
+    expect(termText({ startDate: "2025-06-01", endDate: "2026-05-31", continuesMonthToMonth: true })).toBe("06/01/2025 – 05/31/2026, then month-to-month");
+    expect(endText({ endDate: null, continuesMonthToMonth: false })).toBe("Month-to-month");
+  });
+
+  it("an older lease without an end date still reads month-to-month, and editing it needs one", async () => {
+    const { leaseId } = await createLease(owner, { ...(await place("Lena")), startDate: thisMonth, endDate: addMonths(thisMonth, 12), rent: "900" });
+    await db.lease.update({ where: { id: leaseId }, data: { endDate: null } }); // as saved before D-080
+    const l = await getLease(owner, leaseId);
+    expect(endText(l)).toBe("Month-to-month");
+    await expect(updateLease(owner, leaseId, { endDate: "", notes: "x" })).rejects.toThrow("Enter the lease end date.");
+    const end = addDays(addMonths(thisMonth, 12), -1);
+    await updateLease(owner, leaseId, { endDate: end, continuesMonthToMonth: true });
+    expect(await getLease(owner, leaseId)).toMatchObject({ endDate: end, continuesMonthToMonth: true });
+  });
+
+  it("a rolling lease can be renewed without billing a period twice; an older one without an end date can't", async () => {
+    const end = addDays(lastMonth, -1); // ended two months ago; held over since
+    const { leaseId } = await createLease(owner, { ...(await place("Remy")), startDate: addMonths(thisMonth, -6), endDate: end, continuesMonthToMonth: true, rent: "1000" });
+    const holdover = (await rentInvoices(leaseId)).filter((i) => fromDb(i.periodStart)! > end);
+    expect(holdover.length).toBeGreaterThan(0);
+    const { leaseId: next } = await renewLease(owner, leaseId, { rent: "1100", extensionValue: 12, extensionUnit: "months", confirmedOutstanding: true });
+    const renewed = await db.lease.findUniqueOrThrow({ where: { id: next } });
+    expect(fromDb(renewed.startDate)).toBe(addDays(end, 1));
+    expect(renewed.continuesMonthToMonth).toBe(true);
+    // Unpaid holdover invoices moved to the new lease at the new rent: no period is billed twice.
+    const starts = [...(await rentInvoices(leaseId)), ...(await rentInvoices(next))].map((i) => fromDb(i.periodStart));
+    expect(new Set(starts).size).toBe(starts.length);
+    expect((await rentInvoices(next)).find((i) => fromDb(i.periodStart) === thisMonth)).toMatchObject({ totalCents: 110_000 });
+
+    const legacy = await createLease(owner, { ...(await place("Otto")), startDate: thisMonth, endDate: addMonths(thisMonth, 12), rent: "900" });
+    await db.lease.update({ where: { id: legacy.leaseId }, data: { endDate: null } });
+    await expect(renewLease(owner, legacy.leaseId, { rent: "950", extensionValue: 12, extensionUnit: "months" })).rejects.toThrow(/month-to-month/);
+  });
+
+  it("expiringSoon leaves out leases that roll over", async () => {
+    const stats = async () => (await leaseTable(owner, {})).stats;
+    const before = await stats();
+    const soon = addDays(today, 30);
+    await createLease(owner, { ...(await place("Ivy")), startDate: thisMonth, endDate: soon, continuesMonthToMonth: true, rent: "900" });
+    const afterRolling = await stats();
+    expect(afterRolling.expiringSoon).toBe(before.expiringSoon);
+    expect(afterRolling.rolling).toBe(before.rolling + 1);
+    await createLease(owner, { ...(await place("Jude")), startDate: thisMonth, endDate: soon, continuesMonthToMonth: false, rent: "900" });
+    expect((await stats()).expiringSoon).toBe(before.expiringSoon + 1);
   });
 });

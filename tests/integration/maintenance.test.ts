@@ -30,7 +30,7 @@ beforeAll(async () => {
   unitA = w.unitA.id;
   unitB = (await createUnit(owner, w.propB.id, { name: "B2", status: "available" })).id;
   const t = await createTenant(owner, { firstName: "Mo", lastName: "Fixit", phone: "215-555-0110" });
-  await createLease(owner, { unitId: unitA, tenantIds: [t.id], startDate: today, rent: "1200" });
+  await createLease(owner, { unitId: unitA, tenantIds: [t.id], startDate: today, endDate: "2099-12-31", rent: "1200" });
 });
 
 describe("tickets", () => {

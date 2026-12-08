@@ -94,7 +94,7 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-036 · Rent schedule.** Periods follow calendar months (or weeks/years; every 1–12). A lease that starts or ends mid-month is **prorated by default** (rent × days lived ÷ days in the period), with a per-lease switch. With the switch off we keep OpenKOS's rule (a start after the due day begins billing next month). Weekly leases step by whole weeks (OpenKOS's weekly math drifted). OpenKOS's "daily" interval is dropped (no daily long-term rent in PA/NJ use). Arrears billing follows OpenKOS (due one period later).
 
 **D-037 · Lease lifecycle.**
-- End date is optional: no end date = month-to-month. A daily job marks fixed-term leases past their end date **Expired** (OpenKOS never set it); the unit stays occupied until staff record the move-out.
+- End date is optional: no end date = month-to-month. *(Superseded by D-080: the end date is now required, with a "continues month-to-month" setting.)* A daily job marks fixed-term leases past their end date **Expired** (OpenKOS never set it); the unit stays occupied until staff record the move-out.
 - **Renew** needs an end date; the new lease starts the day after the old one ends, for N months/years, at the new rent; an overdue balance must be confirmed ("I understand, renew anyway").
 - **Move out** ends the lease on the move-out date (status Terminated), voids unpaid invoices for periods after that date, and frees the unit. No automatic refund of the current period; staff add a credit if they want to.
 - **Move to another unit**: the tenants join the target's lease, or a new lease starts there the day after the move-out or after the last period already billed, whichever is later, so no day is billed twice. The deposit moves with them.
@@ -396,3 +396,14 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Changing the type is refused when it would orphan records: to short-term if the unit has any lease or rent rate; to long-term if it has a live listing or any reservation. An archived listing doesn't count. The form locks the field and says why.
 - A property's unit list and the unit page now show both types (with a Type badge). Short-term units don't offer Assign Tenant, Asking Rent or the Rates and Lease History tabs, and the server refuses a rent rate on them ("priced on their listing"). Occupancy figures, the property's long-term unit count and the new-lease picker stay long-term only.
 - New Listing with no short-term units at all now says so and links to Properties.
+
+## Lease end dates and month-to-month rollover (2026-12-08)
+
+**D-080 · Every new lease has an end date, and can continue month-to-month after it.** Replaces "no end date = month-to-month" (D-037).
+- Before: a fixed-term lease became Expired the day after its end date and its rent invoices stopped, even when the tenant was still there on holdover.
+- New leases need an end date. The form adds "Continues month-to-month after this date", checked by default, since holdover is the normal outcome. Adding a co-tenant to an existing lease needs no end date.
+- A lease that continues month-to-month stays Active past its end date and keeps billing full periods at full rent. It needs both changes: billing treats it as open-ended, and the expiry job skips it. Either one alone stops its invoices.
+- Older leases saved without an end date are kept as they are (no backfill). They show as "Month-to-month", can't be renewed, and must be given an end date the first time they're edited; the checkbox starts checked for them.
+- Shown as "06/01/2025 – 05/31/2026", "…, then month-to-month", or "Month-to-month".
+- Leases that roll over aren't counted in "expiring soon" or listed as "Lease ends…" on the dashboard; the lease list stats count them separately as `rolling`.
+- Renewing a rolling lease after its end date: its unpaid holdover rent invoices are voided and the new lease bills those periods at the new rent, so nothing is billed twice. If some holdover months were paid, the new term starts after them. Renewal and moving to another unit carry the setting over.

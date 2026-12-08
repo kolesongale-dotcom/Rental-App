@@ -4,7 +4,7 @@ import { formatISODate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { portalLeases } from "@/server/portal/data";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { dueDayText } from "@/components/lt/lease-format";
+import { dueDayText, endText } from "@/components/lt/lease-format";
 
 export const metadata: Metadata = { title: "Lease" };
 
@@ -34,7 +34,7 @@ export default async function PortalLeasePage() {
                 ["Address", [a.address1, a.address2, `${a.city}, ${a.state} ${a.zip}`].filter(Boolean).join(", ")],
                 ["Lease number", l.reference],
                 ["Starts", formatISODate(l.startDate)],
-                ["Ends", l.endDate ? formatISODate(l.endDate) : "Month to month"],
+                ["Ends", endText(l)],
                 ["Rent", formatCents(l.rentCents)],
                 ["Due", dueDayText(l)],
                 ["Security deposit", formatCents(l.depositCents)],

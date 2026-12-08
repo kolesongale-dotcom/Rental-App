@@ -20,10 +20,14 @@ export function generationHorizon(today: ISODate): ISODate {
   return endOfMonth(addMonths(today, 2));
 }
 
-export function leaseTerms(l: Pick<Lease, "startDate" | "endDate" | "rentCents" | "billingInterval" | "billingCount" | "billingStrategy" | "dueDay" | "prorate">): LeaseTerms {
+export function leaseTerms(
+  l: Pick<Lease, "startDate" | "endDate" | "continuesMonthToMonth" | "rentCents" | "billingInterval" | "billingCount" | "billingStrategy" | "dueDay" | "prorate">,
+): LeaseTerms {
   return {
     startDate: fromDb(l.startDate),
-    endDate: fromDb(l.endDate),
+    // D-080: a lease that continues month-to-month is billed as open-ended. The schedule stops at
+    // endDate, so leaving it set would keep the lease active but silently stop invoicing it.
+    endDate: l.continuesMonthToMonth ? null : fromDb(l.endDate),
     rentCents: l.rentCents,
     interval: l.billingInterval,
     count: l.billingCount,
@@ -84,14 +88,17 @@ export async function generateAllInvoices(now = new Date()): Promise<{ created: 
   return { created, leases: leases.length };
 }
 
-/** Daily job: active fixed-term leases past their end date become Expired (OpenKOS never set this; risk R-4). */
+/**
+ * Daily job: active fixed-term leases past their end date become Expired (OpenKOS never set this; risk R-4).
+ * Leases that continue month-to-month stay active and keep billing (D-080).
+ */
 export async function expireLeases(now = new Date()): Promise<number> {
   const companies = await db.company.findMany({ select: { id: true, timeZone: true } });
   let n = 0;
   for (const c of companies) {
     const today = todayIn(c.timeZone, now);
     const { count } = await db.lease.updateMany({
-      where: { companyId: c.id, status: "active", endDate: { lt: toDb(today) } },
+      where: { companyId: c.id, status: "active", continuesMonthToMonth: false, endDate: { lt: toDb(today) } },
       data: { status: "expired" },
     });
     n += count;

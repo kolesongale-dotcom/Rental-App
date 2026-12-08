@@ -6,8 +6,17 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from "@/lib/payments/allocate"
 export const dueDayText = (l: { dueDay: number; billingInterval: string }) =>
   l.billingInterval === "week" ? "Weekly" : l.dueDay === 31 ? "Last day" : ordinal(l.dueDay);
 
-export const termText = (l: { startDate: string; endDate: string | null }) =>
-  `${formatISODate(l.startDate)} – ${l.endDate ? formatISODate(l.endDate) : "Month-to-month"}`;
+type Term = { startDate: string; endDate: string | null; continuesMonthToMonth?: boolean };
+
+/**
+ * When a lease ends (D-080): a fixed date; a date "then month-to-month" when it rolls over; or
+ * just "Month-to-month" for an older lease saved without an end date.
+ */
+export const endText = (l: Omit<Term, "startDate">) =>
+  !l.endDate ? "Month-to-month" : l.continuesMonthToMonth ? `${formatISODate(l.endDate)}, then month-to-month` : formatISODate(l.endDate);
+
+/** "06/01/2025 – 05/31/2026", "… – 05/31/2026, then month-to-month", or "06/01/2025 – Month-to-month". */
+export const termText = (l: Term) => `${formatISODate(l.startDate)} – ${endText(l)}`;
 
 export const LEASE_STATUS_FILTER: FilterMeta = {
   key: "status",
