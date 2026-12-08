@@ -12,7 +12,8 @@ import { createTenant, tenantTable, getTenant } from "@/server/lt/tenants";
 import { createLease, getLease, leaseTable, moveOutLease, renewLease, settleDeposit } from "@/server/lt/leases";
 import { adjustInvoice, createManualInvoice, getInvoice, invoiceTable, voidInvoice } from "@/server/lt/invoices";
 import { expireLeases, generateAllInvoices, generationHorizon } from "@/server/lt/invoice-engine";
-import { createUnit, propertyTable, unitTable } from "@/server/portfolio";
+import { createUnit, getUnitWorkspace, leasableUnits, propertyTable, setUnitRate, unitTable, updateUnit } from "@/server/portfolio";
+import { createListing, listingFormDeps, setListingStatus } from "@/server/st/listings";
 import { runJob } from "@/server/jobs";
 import { buildWorld, signIn } from "../support/fixtures";
 
@@ -251,5 +252,94 @@ describe("renew, move out, deposit", () => {
     const { leaseId: id } = await createLease(owner, { unitId: u.id, tenantIds: [t.id], startDate: start, endDate: addDays(today, -1), rent: "800" });
     expect(await expireLeases()).toBeGreaterThanOrEqual(1);
     expect((await db.lease.findUniqueOrThrow({ where: { id } })).status).toBe("expired");
+  });
+});
+
+describe("unit kinds: short-term units from the UI", () => {
+  const base = { status: "available" as const };
+  const listingFor = (unitId: string) => ({
+    unitId,
+    title: "Kind Test Suite",
+    description: "A quiet suite with a garden view, a full kitchen and a fast connection for remote work.",
+    bookingMode: "instant" as const,
+    baseNightly: "150",
+    securityDeposit: "",
+    minStay: 1,
+    maxStay: "",
+    advanceNoticeHours: 0,
+    bookingWindowDays: 365,
+    checkInTime: "16:00",
+    checkOutTime: "10:00",
+    houseRules: "",
+    amenities: "",
+    paymentLinkUrl: "",
+    paymentDueHours: 48,
+  });
+
+  it("createUnit makes a short-term unit when asked, and long-term by default", async () => {
+    const st = await createUnit(owner, w.propA.id, { ...base, name: "Kind ST", kind: "short_term" });
+    const lt = await createUnit(owner, w.propA.id, { ...base, name: "Kind LT" });
+    expect(st.kind).toBe("short_term");
+    expect(lt.kind).toBe("long_term");
+  });
+
+  it("a short-term unit is offered for a listing and can take one", async () => {
+    const u = await createUnit(owner, w.propA.id, { ...base, name: "Kind Listing", kind: "short_term", capacity: "4" });
+    expect((await listingFormDeps(owner)).units.find((x) => x.id === u.id)).toMatchObject({ taken: false });
+    await createListing(owner, listingFor(u.id));
+    expect((await listingFormDeps(owner)).units.find((x) => x.id === u.id)).toMatchObject({ taken: true });
+  });
+
+  it("the property's unit list shows both kinds, and a short-term unit's page opens", async () => {
+    const st = await createUnit(owner, w.propA.id, { ...base, name: "Kind Both ST", kind: "short_term" });
+    const rows = (await unitTable(owner, w.propA.id, { search: "Kind Both", per_page: "50" })).data;
+    await createUnit(owner, w.propA.id, { ...base, name: "Kind Both LT" });
+    const both = (await unitTable(owner, w.propA.id, { search: "Kind Both", per_page: "50" })).data;
+    expect(rows.map((r) => r.kind)).toEqual(["short_term"]);
+    expect(both.map((r) => r.kind).sort()).toEqual(["long_term", "short_term"]);
+    const ws = await getUnitWorkspace(owner, w.propA.id, st.id);
+    expect(ws.unit).toMatchObject({ id: st.id, kind: "short_term", canChangeKind: true });
+  });
+
+  it("refuses short-term for a unit with a lease or a rate", async () => {
+    const u = await createUnit(owner, w.propA.id, { ...base, name: "Kind Leased" });
+    const t = await createTenant(owner, { firstName: "Kim", lastName: "Kind", phone: "215-555-0171" });
+    await createLease(owner, { unitId: u.id, tenantIds: [t.id], startDate: startOfMonth(today), rent: "900" });
+    await expect(updateUnit(owner, w.propA.id, u.id, { ...base, status: "occupied", name: "Kind Leased", kind: "short_term" })).rejects.toThrow(
+      "This unit has long-term records. Archive them before making it short-term.",
+    );
+    expect((await getUnitWorkspace(owner, w.propA.id, u.id)).unit.canChangeKind).toBe(false);
+    const r = await createUnit(owner, w.propA.id, { ...base, name: "Kind Rated" });
+    await setUnitRate(owner, w.propA.id, r.id, { amount: "1000", interval: "month", intervalCount: "1", effectiveFrom: today });
+    await expect(updateUnit(owner, w.propA.id, r.id, { ...base, name: "Kind Rated", kind: "short_term" })).rejects.toThrow(/long-term records/);
+  });
+
+  it("refuses long-term for a unit with a live listing, and allows it once the listing is archived", async () => {
+    const u = await createUnit(owner, w.propA.id, { ...base, name: "Kind Listed", kind: "short_term" });
+    const l = await createListing(owner, listingFor(u.id));
+    await expect(updateUnit(owner, w.propA.id, u.id, { ...base, name: "Kind Listed", kind: "long_term" })).rejects.toThrow(
+      "This unit has short-term records. Archive its listing before making it long-term.",
+    );
+    // Leaving kind out of an edit keeps the unit's kind instead of applying the long-term default.
+    await updateUnit(owner, w.propA.id, u.id, { ...base, name: "Kind Listed 2" });
+    expect((await db.unit.findUniqueOrThrow({ where: { id: u.id } })).kind).toBe("short_term");
+    await setListingStatus(owner, l.id, { op: "archive" });
+    await updateUnit(owner, w.propA.id, u.id, { ...base, name: "Kind Listed 2", kind: "long_term" });
+    expect((await db.unit.findUniqueOrThrow({ where: { id: u.id } })).kind).toBe("long_term");
+  });
+
+  it("a unit without records can switch either way; rates can't be set on short-term units", async () => {
+    const u = await createUnit(owner, w.propA.id, { ...base, name: "Kind Free" });
+    await updateUnit(owner, w.propA.id, u.id, { ...base, name: "Kind Free", kind: "short_term" });
+    expect((await db.unit.findUniqueOrThrow({ where: { id: u.id } })).kind).toBe("short_term");
+    await expect(setUnitRate(owner, w.propA.id, u.id, { amount: "1000", interval: "month", intervalCount: "1", effectiveFrom: today })).rejects.toThrow(/priced on their listing/);
+  });
+
+  it("the new-lease picker still offers long-term units only", async () => {
+    const st = await createUnit(owner, w.propA.id, { ...base, name: "Kind Picker ST", kind: "short_term" });
+    const lt = await createUnit(owner, w.propA.id, { ...base, name: "Kind Picker LT" });
+    const ids = (await leasableUnits(owner)).map((u) => u.id);
+    expect(ids).toContain(lt.id);
+    expect(ids).not.toContain(st.id);
   });
 });

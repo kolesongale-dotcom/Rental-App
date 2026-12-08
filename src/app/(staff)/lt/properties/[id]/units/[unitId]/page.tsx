@@ -34,15 +34,27 @@ export default async function UnitOverviewPage({ params }: { params: Promise<{ i
         <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
           <h2 className="border-b px-4 py-3 text-sm font-semibold">Details</h2>
           <dl className="divide-y">
+            <Row label="Type">{u.kind === "short_term" ? "Short-term" : "Long-term"}</Row>
             <Row label="Size">{unitSize(u)}</Row>
             <Row label="Floor">{u.floorLabel}</Row>
             <Row label="Max tenants">{u.capacity}</Row>
             <Row label="Whole property">{u.isWholeProperty ? "Yes" : "No"}</Row>
-            <Row label="Asking rent">{u.rate && `${formatCents(u.rate.amountCents)}${billingLabel(u.rate.interval, u.rate.intervalCount)}`}</Row>
+            {u.kind === "long_term" && <Row label="Asking rent">{u.rate && `${formatCents(u.rate.amountCents)}${billingLabel(u.rate.interval, u.rate.intervalCount)}`}</Row>}
             {u.description && <Row label="Description"><span className="font-normal whitespace-pre-wrap">{u.description}</span></Row>}
             {u.notes && <Row label="Internal notes"><span className="font-normal whitespace-pre-wrap">{u.notes}</span></Row>}
           </dl>
         </section>
+        {u.kind === "short_term" ? (
+          <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
+            <h2 className="border-b px-4 py-3 text-sm font-semibold">Bookings</h2>
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+              Guests book this unit through its listing.{" "}
+              <Link href="/st/listings" className="font-medium text-foreground underline underline-offset-4">
+                Go to Listings
+              </Link>
+            </p>
+          </section>
+        ) : (
         <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
           <h2 className="border-b px-4 py-3 text-sm font-semibold">Current lease</h2>
           {lease ? (
@@ -65,6 +77,7 @@ export default async function UnitOverviewPage({ params }: { params: Promise<{ i
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">Vacant. Use Assign Tenant to start a lease.</p>
           )}
         </section>
+        )}
       </div>
     </UnitFrame>
   );

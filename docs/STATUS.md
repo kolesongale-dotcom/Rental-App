@@ -2,6 +2,9 @@
 
 ## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Next: try it on Railway with the owner; multiple roles per user is deferred.
 
+### Short-term units from the UI (2026-12-08)
+- `src/server/portfolio.ts`, the unit form, units table and unit page, New Listing empty state. Checked: 7 tests in `tests/integration/long-term.test.ts` (the two guard tests fail with the guard switched off).
+
 ### Railway (2026-12-08)
 - `railway.json`, `docs/DEPLOY-RAILWAY.md`, `prisma/setup.ts`, `docker/start.sh` (`RUN_SETUP`), `docker/scheduler.mjs` (adds `stays`). Checked: built the production image and started it on an empty database with `RUN_SETUP=true`: migrations ran, the owner link was printed, accepting it signed in as the owner, Admin → Email and the guest site opened, health was ok, and all six scheduled jobs answered 200. Not yet tried on Railway itself.
 

@@ -100,7 +100,7 @@ export function UnitActions({
           <UserPlus className="size-4" /> {unit.activeLease ? "Add Co-tenant" : "Assign Tenant"}
         </Button>
       )}
-      {can.update && (
+      {can.update && unit.kind === "long_term" && (
         <Button variant="outline" onClick={() => setOpen("rate")}>
           <DollarSign className="size-4" /> Asking Rent
         </Button>

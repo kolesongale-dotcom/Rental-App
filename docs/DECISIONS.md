@@ -387,3 +387,12 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - The in-container timer now also runs the `stays` job (every 15 minutes): quote expiry, stay payment reminders and releasing unpaid holds (D-074) had been left out of it.
 - The production image hadn't built since the guest site was added: the `/stay` layout read the company from the database while pages were pre-built, where there is no database. It now waits for a request (`connection()`), so the site name is also always current. The guest site's tab title no longer gets the staff app's "· Rentals" suffix.
 - Uploaded files on Railway need a volume at `/app/storage` (with `RAILWAY_RUN_UID=0`, since the image runs as a non-root user) or S3-compatible storage; otherwise they are lost on redeploy.
+
+## Short-term units from the UI (2026-12-08)
+
+**D-079 · Staff choose a unit's type (long-term or short-term) when adding or editing it.**
+- Before this, every unit made in the app was long-term, so on a database without the demo seed the whole short-term side had no units to list.
+- `unitInput.kind` defaults to long-term when creating. An edit that leaves it out keeps the unit's current type.
+- Changing the type is refused when it would orphan records: to short-term if the unit has any lease or rent rate; to long-term if it has a live listing or any reservation. An archived listing doesn't count. The form locks the field and says why.
+- A property's unit list and the unit page now show both types (with a Type badge). Short-term units don't offer Assign Tenant, Asking Rent or the Rates and Lease History tabs, and the server refuses a rent rate on them ("priced on their listing"). Occupancy figures, the property's long-term unit count and the new-lease picker stay long-term only.
+- New Listing with no short-term units at all now says so and links to Properties.

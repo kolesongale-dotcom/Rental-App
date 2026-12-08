@@ -12,6 +12,9 @@ import { Field, FormSheet, useSubmit } from "./form";
 export type UnitFormValue = {
   id: string;
   name: string;
+  kind: string;
+  /** False when the unit has leases/rates (long-term) or a listing/reservations (short-term). */
+  canChangeKind: boolean;
   floorLabel: string | null;
   capacity: number | null;
   bedrooms: number | null;
@@ -23,6 +26,11 @@ export type UnitFormValue = {
   notes: string | null;
   activeLease: unknown;
 };
+
+export const UNIT_KIND_OPTIONS = [
+  { value: "long_term", label: "Long-term" },
+  { value: "short_term", label: "Short-term" },
+];
 
 export const UNIT_STATUS_OPTIONS = [
   { value: "available", label: "Available" },
@@ -54,6 +62,7 @@ export function UnitFormSheet({
     bedrooms: s(unit?.bedrooms),
     bathrooms: unit?.bathroomsHalfUnits != null ? String(unit.bathroomsHalfUnits / 2) : "",
     squareFeet: s(unit?.squareFeet),
+    kind: unit?.kind ?? "long_term",
     status: unit?.status ?? "available",
     isWholeProperty: unit?.isWholeProperty ?? false,
     description: unit?.description ?? "",
@@ -96,6 +105,31 @@ export function UnitFormSheet({
           <Input id="capacity" inputMode="numeric" value={v.capacity} onChange={set("capacity")} aria-invalid={!!errors.capacity} />
         </Field>
       </div>
+      <Field
+        id="kind"
+        label="Type"
+        error={errors.kind}
+        hint={
+          unit && !unit.canChangeKind
+            ? unit.kind === "short_term"
+              ? "This unit has a listing or reservations, so it stays short-term."
+              : "This unit has leases or rent rates, so it stays long-term."
+            : "Long-term units are leased to tenants. Short-term units are booked by guests."
+        }
+      >
+        <Select value={v.kind} onValueChange={(kind) => setV((p) => ({ ...p, kind }))} disabled={!!unit && !unit.canChangeKind}>
+          <SelectTrigger id="kind" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {UNIT_KIND_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
       <Field id="status" label="Status" error={errors.status} hint={leased ? "This unit has an active lease. Record a move-out to free it." : undefined}>
         <Select value={v.status} onValueChange={(status) => setV((p) => ({ ...p, status }))}>
           <SelectTrigger id="status" className="w-full">
@@ -113,7 +147,7 @@ export function UnitFormSheet({
       <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
         <div className="space-y-1">
           <Label htmlFor="isWholeProperty">Whole property</Label>
-          <p className="text-xs text-muted-foreground">The lease covers the entire property (e.g. a single-family home). No other unit can be leased at the same time.</p>
+          <p className="text-xs text-muted-foreground">This unit is the entire property (e.g. a single-family home). Nothing else can be booked or leased at the same time.</p>
         </div>
         <Switch id="isWholeProperty" checked={v.isWholeProperty} onCheckedChange={(c) => setV((p) => ({ ...p, isWholeProperty: c }))} />
       </div>

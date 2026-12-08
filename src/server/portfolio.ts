@@ -245,6 +245,21 @@ export async function listUnits(ctx: StaffContext, opts: { propertyId?: string; 
 
 export const unitListParams = tableParams(["name", "floor", "status", "capacity", "size"] as const, "name");
 const unitStatuses = ["available", "occupied", "maintenance", "unavailable"] as const;
+const unitKinds = ["long_term", "short_term"] as const;
+
+/** Records that tie a unit to its kind; a unit with any of them can't switch kinds (it would orphan them). */
+// Live listings only: archiving a listing sets its status, so an archived one no longer counts.
+const kindRecordCount = {
+  select: { leases: true, rates: true, listings: { where: { deletedAt: null, status: { not: "archived" } } }, reservations: true },
+} as const;
+type KindCounts = { leases: number; rates: number; listings: number; reservations: number };
+const TO_SHORT_BLOCKED = "This unit has long-term records. Archive them before making it short-term.";
+const TO_LONG_BLOCKED = "This unit has short-term records. Archive its listing before making it long-term.";
+function kindChangeBlock(c: KindCounts, to: (typeof unitKinds)[number]) {
+  if (to === "short_term" && (c.leases > 0 || c.rates > 0)) return TO_SHORT_BLOCKED;
+  if (to === "long_term" && (c.listings > 0 || c.reservations > 0)) return TO_LONG_BLOCKED;
+  return null;
+}
 
 const currentRate = (on: ISODate) =>
   ({
@@ -263,7 +278,7 @@ const activeLeaseInclude = {
 
 export type UnitRow = Awaited<ReturnType<typeof unitTable>>["data"][number];
 
-/** A property's long-term units (OpenKOS property → Units tab), including archived ones. */
+/** A property's units, long- and short-term (OpenKOS property → Units tab), including archived ones. */
 export async function unitTable(ctx: StaffContext, propertyId: string, raw: Record<string, string>) {
   authorize(ctx, "units.view", { propertyId });
   await getProperty(ctx, propertyId);
@@ -273,7 +288,6 @@ export async function unitTable(ctx: StaffContext, propertyId: string, raw: Reco
   const live = statuses.filter((s) => s !== "archived") as UnitStatus[];
   const where: Prisma.UnitWhereInput = {
     propertyId,
-    kind: "long_term",
     ...(statuses.length === 0
       ? {}
       : { OR: [...(live.length ? [{ deletedAt: null, status: { in: live } }] : []), ...(statuses.includes("archived") ? [{ deletedAt: { not: null } }] : [])] }),
@@ -295,14 +309,14 @@ export async function unitTable(ctx: StaffContext, propertyId: string, raw: Reco
       orderBy: [{ deletedAt: { sort: "asc", nulls: "first" } }, Object.fromEntries(Object.keys(orderBy).map((k) => [k, dir])), { name: "asc" }],
       skip: (p.page - 1) * p.per_page,
       take: p.per_page,
-      include: { rates: currentRate(today), leases: activeLeaseInclude },
+      include: { rates: currentRate(today), leases: activeLeaseInclude, _count: kindRecordCount },
     }),
   ]);
   const data = rows.map(toUnitView);
   return { ...paginate(data, total, p.page, p.per_page), sort: p.sort.raw, search: p.search, perPage: p.per_page };
 }
 
-type UnitWithExtras = Prisma.UnitGetPayload<{ include: { rates: true; leases: typeof activeLeaseInclude } }>;
+type UnitWithExtras = Prisma.UnitGetPayload<{ include: { rates: true; leases: typeof activeLeaseInclude } }> & { _count: KindCounts };
 
 function toUnitView(u: UnitWithExtras) {
   const lease = u.leases[0] ?? null;
@@ -311,6 +325,9 @@ function toUnitView(u: UnitWithExtras) {
     id: u.id,
     propertyId: u.propertyId,
     name: u.name,
+    kind: u.kind,
+    /** False when the unit has records of its kind; the form then locks the kind field. */
+    canChangeKind: kindChangeBlock(u._count, u.kind === "long_term" ? "short_term" : "long_term") === null,
     floorLabel: u.floorLabel,
     status: u.status,
     archived: u.deletedAt !== null,
@@ -347,13 +364,13 @@ export async function getUnit(ctx: StaffContext, id: string) {
   return unit;
 }
 
-/** Unit workspace: the unit (long-term) with its property, current rate and active lease. */
+/** Unit workspace: the unit (either kind) with its property, current rate and active lease. */
 export async function getUnitWorkspace(ctx: StaffContext, propertyId: string, unitId: string) {
   authorize(ctx, "units.view", { propertyId });
   const today = await companyToday(ctx.companyId);
   const unit = await scopedDb(ctx).unit.findFirst({
-    where: { id: unitId, propertyId, deletedAt: null, kind: "long_term" },
-    include: { property: true, rates: currentRate(today), leases: activeLeaseInclude },
+    where: { id: unitId, propertyId, deletedAt: null },
+    include: { property: true, rates: currentRate(today), leases: activeLeaseInclude, _count: kindRecordCount },
   });
   if (!unit) throw new NotFoundError();
   return { property: unit.property, unit: toUnitView(unit) };
@@ -376,6 +393,7 @@ export const unitInput = z.object({
     .transform((v) => (v === "" || v === undefined ? null : Math.round(v * 2))),
   squareFeet: optionalInt(0, 1_000_000, "Size"),
   status: z.enum(unitStatuses),
+  kind: z.enum(unitKinds).default("long_term"),
   isWholeProperty: z.boolean().default(false),
   description: optionalText(4000),
   notes: optionalText(4000),
@@ -395,7 +413,7 @@ export async function createUnit(ctx: StaffContext, propertyId: string, input: z
   const base = slugify(data.name);
   let slug = base;
   for (let i = 2; await sdb.unit.findFirst({ where: { propertyId, slug }, select: { id: true } }); i++) slug = `${base}-${i}`;
-  const unit = await sdb.unit.create({ data: { ...data, propertyId, slug, kind: "long_term" } });
+  const unit = await sdb.unit.create({ data: { ...data, propertyId, slug } });
   await audit({ action: "units.create", actorId: ctx.userId, companyId: ctx.companyId, targetType: "unit", targetId: unit.id, propertyId, ip });
   return unit;
 }
@@ -406,9 +424,15 @@ export async function updateUnit(ctx: StaffContext, propertyId: string, unitId: 
   const sdb = scopedDb(ctx);
   const unit = await sdb.unit.findFirst({
     where: { id: unitId, propertyId, deletedAt: null },
-    include: { leases: { where: { status: "active" }, select: { id: true } } },
+    include: { leases: { where: { status: "active" }, select: { id: true } }, _count: kindRecordCount },
   });
   if (!unit) throw new NotFoundError();
+  // The "long_term" default is for creating; an edit that leaves kind out keeps the unit's kind.
+  if (input.kind === undefined) data.kind = unit.kind;
+  if (data.kind !== unit.kind) {
+    const blocked = kindChangeBlock(unit._count, data.kind);
+    if (blocked) throw new ValidationError(blocked, "kind");
+  }
   const hasLease = unit.leases.length > 0;
   // OpenKOS LeaseStatusValidator: occupancy follows leases, not the form.
   if (hasLease && data.status !== "occupied" && data.status !== "maintenance") {
@@ -513,8 +537,9 @@ export async function setUnitRate(ctx: StaffContext, propertyId: string, unitId:
   authorize(ctx, "units.update", { propertyId });
   const d = rateInput.parse(input);
   const sdb = scopedDb(ctx);
-  const unit = await sdb.unit.findFirst({ where: { id: unitId, propertyId, deletedAt: null }, select: { id: true } });
+  const unit = await sdb.unit.findFirst({ where: { id: unitId, propertyId, deletedAt: null }, select: { id: true, kind: true } });
   if (!unit) throw new NotFoundError();
+  if (unit.kind === "short_term") throw new ValidationError("Short-term units are priced on their listing, not with an asking rent.");
   const from = toDb(d.effectiveFrom);
   const dayBefore = new Date(from.getTime() - 86_400_000);
   if (await sdb.unitRate.count({ where: { unitId, effectiveFrom: { gte: from } } })) {

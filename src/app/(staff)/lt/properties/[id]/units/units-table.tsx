@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, EllipsisVertical, Eye, Pencil, Plus, RotateCcw, UserPlus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DataTable, type TableColumn } from "@/components/data-table";
@@ -52,10 +53,15 @@ export function UnitsTable({
   const { submit, pending } = useSubmit(() => setConfirm(null));
   const href = (u: UnitView) => `/lt/properties/${propertyId}/units/${u.id}`;
   const canAssign = (u: UnitView) =>
-    can.assign && !u.archived && (u.status === "available" || u.status === "occupied") && (u.capacity === null || (u.activeLease?.tenants.length ?? 0) < u.capacity);
+    can.assign && u.kind === "long_term" && !u.archived && (u.status === "available" || u.status === "occupied") && (u.capacity === null || (u.activeLease?.tenants.length ?? 0) < u.capacity);
 
   const columns: TableColumn<UnitView>[] = [
     { key: "name", label: "Unit", sortable: true, className: "font-medium", render: (u) => <>{u.name}{u.isWholeProperty && <span className="ml-2 text-xs font-normal text-muted-foreground">Whole property</span>}</> },
+    {
+      key: "_kind",
+      label: "Type",
+      render: (u) => <Badge variant={u.kind === "short_term" ? "secondary" : "outline"}>{u.kind === "short_term" ? "Short-term" : "Long-term"}</Badge>,
+    },
     { key: "floor", label: "Floor", sortable: true, className: "text-muted-foreground", render: (u) => u.floorLabel ?? "—" },
     { key: "size", label: "Size", sortable: true, className: "text-muted-foreground whitespace-nowrap", render: unitSize },
     {
@@ -68,7 +74,9 @@ export function UnitsTable({
       key: "_tenants",
       label: "Tenants",
       render: (u) =>
-        u.activeLease ? (
+        u.kind === "short_term" ? (
+          <span className="text-muted-foreground">—</span>
+        ) : u.activeLease ? (
           <span className="text-sm">
             {u.activeLease.tenants.map((t) => t.name).join(", ")}
             {u.capacity !== null && <span className="ml-1 text-xs text-muted-foreground">({u.activeLease.tenants.length}/{u.capacity})</span>}

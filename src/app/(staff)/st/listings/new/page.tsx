@@ -25,6 +25,19 @@ export default async function NewListingPage({ searchParams }: { searchParams: P
       <PageBody className="max-w-4xl">
         {free.length ? (
           <ListingForm listingId={null} initial={{ ...EMPTY_LISTING, unitId: free.find((u) => u.id === wanted)?.id ?? (free.length === 1 ? free[0].id : "") }} units={deps.units} policies={deps.policies} />
+        ) : deps.units.length === 0 ? (
+          <Section>
+            <EmptyState
+              icon={Home}
+              title="No short-term units yet"
+              description="A listing belongs to a short-term unit. Add one to a property (choose Short-term as its type), then come back here."
+              action={
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/lt/properties">Go to Properties</Link>
+                </Button>
+              }
+            />
+          </Section>
         ) : (
           <Section>
             <EmptyState

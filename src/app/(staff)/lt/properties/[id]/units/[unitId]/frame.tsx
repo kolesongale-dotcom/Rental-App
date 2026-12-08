@@ -44,7 +44,7 @@ export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; 
             units={deps.units}
             tenants={deps.tenants}
             today={deps.today}
-            can={{ update: can(ctx, "units.update"), assign: deps.can.create && !archived }}
+            can={{ update: can(ctx, "units.update"), assign: deps.can.create && !archived && unit.kind === "long_term" }}
           />
         }
       >
@@ -52,8 +52,9 @@ export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; 
           active={active}
           tabs={[
             { key: "overview", label: "Overview", href: base },
-            { key: "rates", label: "Rates", href: `${base}/rates` },
-            ...(can(ctx, "leases.view") ? [{ key: "leases", label: "Lease History", href: `${base}/leases` }] : []),
+            // Short-term units are priced and booked through their listing, not rates and leases.
+            ...(unit.kind === "long_term" ? [{ key: "rates", label: "Rates", href: `${base}/rates` }] : []),
+            ...(unit.kind === "long_term" && can(ctx, "leases.view") ? [{ key: "leases", label: "Lease History", href: `${base}/leases` }] : []),
           ]}
         />
         {children}
