@@ -150,6 +150,14 @@ const listInclude = {
 
 type LeaseWithList = Prisma.LeaseGetPayload<{ include: typeof listInclude }>;
 
+/** The first unpaid amount not yet due: its due date and what is owed that day. */
+function nextPayment(invoices: { dueDate: Date; totalCents: number; paidCents: number }[], today: ISODate) {
+  const later = invoices.map((i) => ({ due: fromDb(i.dueDate), cents: i.totalCents - i.paidCents })).filter((i) => i.due > today && i.cents > 0);
+  if (!later.length) return null;
+  const due = later.reduce((m, i) => (i.due < m ? i.due : m), later[0].due);
+  return { dueDate: due, cents: later.filter((i) => i.due === due).reduce((n, i) => n + i.cents, 0) };
+}
+
 function toLeaseRow(l: LeaseWithList, today: ISODate) {
   const overdue = l.invoices.filter((i) => fromDb(i.dueDate) < today);
   return {
@@ -177,7 +185,7 @@ function toLeaseRow(l: LeaseWithList, today: ISODate) {
     rentStatus: l.status === "active" ? rentStatus(l.invoices, today) : null,
     // Rent is billed up to two months ahead (D-039): only what is due today or earlier counts as due now.
     dueNowCents: l.invoices.filter((i) => fromDb(i.dueDate) <= today).reduce((n, i) => n + i.totalCents - i.paidCents, 0),
-    billedAheadCents: l.invoices.filter((i) => fromDb(i.dueDate) > today).reduce((n, i) => n + i.totalCents - i.paidCents, 0),
+    nextPayment: nextPayment(l.invoices, today),
     overdueCents: overdue.reduce((n, i) => n + i.totalCents - i.paidCents, 0),
   };
 }

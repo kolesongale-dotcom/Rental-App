@@ -32,7 +32,7 @@ export default async function LeaseInvoicesPage({
       <div className="space-y-4">
         <StatCards
           stats={[
-            { label: "Due Now", value: formatCents(stats.dueNowCents), hint: `${plural(stats.dueNowCount, "invoice")} due today or earlier${stats.billedAheadCents > 0 ? `; ${formatCents(stats.billedAheadCents)} billed ahead` : ""}` },
+            { label: "Due Now", value: formatCents(stats.dueNowCents), hint: `${plural(stats.dueNowCount, "invoice")} due today or earlier` },
             { label: "Overdue", value: formatCents(stats.overdueCents), tone: stats.overdueCents > 0 ? "danger" : "default", hint: `${stats.overdueCount} invoice${stats.overdueCount === 1 ? "" : "s"}` },
             { label: "Due in 7 Days", value: formatCents(stats.dueSoonCents), hint: `${stats.dueSoonCount} invoice${stats.dueSoonCount === 1 ? "" : "s"}` },
             { label: "Rent", value: formatCents(data.lease.rentCents), hint: "Per billing period" },

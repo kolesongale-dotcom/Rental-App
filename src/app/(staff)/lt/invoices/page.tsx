@@ -32,7 +32,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         <Heading title="Invoices" description="Rent and charges to collect" />
         <StatCards
           stats={[
-            { label: "Due Now", value: formatCents(stats.dueNowCents), icon: Receipt, hint: `${plural(stats.dueNowCount, "invoice")} due today or earlier${stats.billedAheadCents > 0 ? `; ${formatCents(stats.billedAheadCents)} billed ahead` : ""}` },
+            { label: "Due Now", value: formatCents(stats.dueNowCents), icon: Receipt, hint: `${plural(stats.dueNowCount, "invoice")} due today or earlier` },
             { label: "Overdue", value: formatCents(stats.overdueCents), icon: AlertCircle, tone: stats.overdueCents > 0 ? "danger" : "default", hint: plural(stats.overdueCount, "invoice") },
             { label: "Due in 7 Days", value: formatCents(stats.dueSoonCents), icon: CalendarClock, hint: plural(stats.dueSoonCount, "invoice") },
           ]}

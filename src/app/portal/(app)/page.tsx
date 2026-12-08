@@ -53,9 +53,6 @@ export default async function PortalHomePage() {
               <p className={`text-3xl font-semibold tabular-nums ${h.overdueCents > 0 ? "text-red-600 dark:text-red-400" : ""}`}>
                 {formatCents(h.dueNowCents > 0 ? h.dueNowCents : (h.nextInvoice?.balanceCents ?? h.balanceCents))}
               </p>
-              {h.balanceCents > (h.dueNowCents || h.nextInvoice?.balanceCents || 0) && (
-                <p className="mt-1 text-sm text-muted-foreground">Total of all open invoices: {formatCents(h.balanceCents)}</p>
-              )}
               {h.nextInvoice && (
                 <p className="mt-1 text-sm text-muted-foreground">
                   Next: <Link href={`/portal/billing/invoices/${h.nextInvoice.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">{h.nextInvoice.number}</Link>, {formatCents(h.nextInvoice.balanceCents)} {h.nextInvoice.overdue ? "was due" : "due"} {formatISODate(h.nextInvoice.dueDate)}

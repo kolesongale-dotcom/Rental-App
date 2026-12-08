@@ -125,7 +125,7 @@ export async function invoiceTable(ctx: StaffContext, raw: Record<string, string
     sdb.invoice.count({ where }),
     sdb.invoice.findMany({ where, orderBy, skip: (p.page - 1) * p.per_page, take: p.per_page, include: listInclude }),
     Promise.all([
-      // Due now: due today or earlier. Rent is billed up to two months ahead (D-039), so open invoices not yet due are counted apart.
+      // Due now: due today or earlier. Rent invoices are created up to two months ahead (D-039); those are not owed yet.
       sdb.invoice.aggregate({ where: { AND: [...and.slice(0, scope.leaseId ? 1 : 0), { status: { in: open }, dueDate: { lte: t } }] }, _sum: { totalCents: true, paidCents: true }, _count: true }),
       sdb.invoice.aggregate({
         where: { AND: [...and.slice(0, scope.leaseId ? 1 : 0), { status: { in: open }, dueDate: { lt: t } }] },
@@ -137,15 +137,12 @@ export async function invoiceTable(ctx: StaffContext, raw: Record<string, string
         _sum: { totalCents: true, paidCents: true },
         _count: true,
       }),
-      sdb.invoice.aggregate({ where: { AND: [...and.slice(0, scope.leaseId ? 1 : 0), { status: { in: open }, dueDate: { gt: t } }] }, _sum: { totalCents: true, paidCents: true }, _count: true }),
     ]),
   ]);
   const bal = (a: (typeof sums)[number]) => (a._sum.totalCents ?? 0) - (a._sum.paidCents ?? 0);
   const stats = {
     dueNowCents: bal(sums[0]),
     dueNowCount: sums[0]._count,
-    billedAheadCents: bal(sums[3]),
-    billedAheadCount: sums[3]._count,
     overdueCents: bal(sums[1]),
     overdueCount: sums[1]._count,
     dueSoonCents: bal(sums[2]),
