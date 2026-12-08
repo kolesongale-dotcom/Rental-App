@@ -7,8 +7,11 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   SESSION_SECRET: z.string().min(16, "SESSION_SECRET must be at least 16 characters"),
   CRON_SECRET: z.string().min(16).optional(),
-  MAIL_DRIVER: z.enum(["log", "smtp", "memory"]).default("log"),
+  MAIL_DRIVER: z.enum(["log", "smtp", "resend", "memory"]).default("log"),
   MAIL_FROM: z.string().default("Rentals <no-reply@example.com>"),
+  /** Where replies go (e.g. the owner's own mailbox); kept in the environment, never in the repo. */
+  MAIL_REPLY_TO: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().default(587),
   SMTP_SECURE: z

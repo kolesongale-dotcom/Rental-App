@@ -368,3 +368,13 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Recipients: active staff whose role has the permission to act on it (reservations.manage, messages.view, payments.verify, maintenance.update) and who can see that property. Each person can turn any of them off under My Account → Notifications (all on by default; only the emails their role could get are listed).
 - Sending never blocks or fails what the guest or tenant did. They go through the same mail setup as every other email (D-071), so until email is set up they appear in the server log only.
 - The bell in the top bar stays a placeholder; an in-app notification list wasn't asked for.
+
+## The owner's requests, 6: email setup (2026-12-08)
+
+**D-077 · Admin → Email: sending setup, a test send and an Outbox.**
+- Drivers: `log` (default, prints to the server log), `smtp`, and `resend` (Resend's HTTPS API, for hosts such as Railway that block email ports). `MAIL_REPLY_TO` sets where replies go. All settings, including passwords and keys, stay in the environment (`.env` locally, Railway Variables in production); the app never stores or shows them. The owner's own address goes only in the local `.env`.
+- Admin → Email (settings.manage): what sends the mail and what's missing, a Send Test Email button (to the signed-in person), and "How to set up email" in a pop-up (Resend steps, SMTP for Gmail and Outlook/Hotmail, the Railway port note).
+- Outbox: with "Review before sending" on (Payments → Rent Reminders), automatic rent reminders and late-fee notices are held instead of sent. Staff open one, edit the subject or text if they like, and send it, or discard it; or send all. An edited email goes as plain text (links stay clickable). Sending a held reminder marks it delivered on the invoice; a held one shows "waiting in the Outbox". Reminders staff send by hand go out at once.
+- Each held email is claimed before it is sent, so two clicks never send it twice. Its body is kept only while it is held: a database check refuses a body on any other status, because bodies carry payment links.
+- Emails now carry their company, so the page lists only that company's Outbox and recent emails. Sign-in links (invites, password resets) stay without one and aren't listed.
+- Not done: messages to tenants from staff (there is no such feature yet); the Outbox holds rent reminders and late-fee notices only.

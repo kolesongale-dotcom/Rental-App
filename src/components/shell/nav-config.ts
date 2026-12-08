@@ -19,6 +19,7 @@ import {
   Wrench,
   Wallet,
   ChartColumn,
+  Mail,
   type LucideIcon,
 } from "lucide-react";
 
@@ -89,6 +90,7 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
         title: "SETTINGS",
         items: [
           { title: "Agreements", href: "/admin/agreements", icon: FileSignature, permission: "settings.manage" },
+          { title: "Email", href: "/admin/email", icon: Mail, permission: "settings.manage" },
           { title: "Audit log", href: "/admin/audit-log", icon: ScrollText, permission: "audit.view" },
         ],
       },

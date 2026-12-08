@@ -5,7 +5,7 @@ import { authorize } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
-import { sendMail } from "@/lib/mail";
+import { holdMail, sendMail } from "@/lib/mail";
 import { lateFeeNoticeEmail } from "@/lib/mail/templates";
 import { addDays, formatISODate, fromDb, toDb, todayIn, type ISODate } from "@/lib/dates";
 import { formatCents, parseDollars } from "@/lib/money";
@@ -151,7 +151,7 @@ const localHour = (timeZone: string, now: Date) => Number(new Intl.DateTimeForma
 const RULE_SELECT = { lateFeeType: true, lateFeeAmount: true, lateFeeGraceDays: true, lateFeesSince: true } as const;
 
 export async function chargeLateFees(now = new Date()) {
-  const companies = await db.company.findMany({ select: { id: true, name: true, phone: true, email: true, timeZone: true, ...RULE_SELECT } });
+  const companies = await db.company.findMany({ select: { id: true, name: true, phone: true, email: true, timeZone: true, reviewReminders: true, ...RULE_SELECT } });
   let charged = 0;
   let notices = 0;
   let noEmail = 0;
@@ -232,7 +232,8 @@ export async function chargeLateFees(now = new Date()) {
           VALUES (gen_random_uuid()::text, ${inv.leaseId}, ${inv.id}, 'late_fee'::"ReminderType", ${key}, ${mail.to})
           ON CONFLICT ("dedupeKey") DO NOTHING`;
         if (claimed === 0) continue;
-        if (await sendMail(mail)) await db.reminderLog.update({ where: { dedupeKey: key }, data: { delivered: true } });
+        if (c.reviewReminders) await holdMail(mail, c.id, key);
+        else if (await sendMail(mail, { companyId: c.id })) await db.reminderLog.update({ where: { dedupeKey: key }, data: { delivered: true } });
         notices++;
       }
     }

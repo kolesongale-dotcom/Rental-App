@@ -212,7 +212,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                     <li key={r.id} className="px-4 py-2.5">
                       <span className="block">
                         {REMINDER[r.type]}
-                        {!r.delivered && <span className="text-destructive"> · not delivered</span>}
+                        {r.held ? <span> · waiting in the Outbox</span> : !r.delivered && <span className="text-destructive"> · not delivered</span>}
                       </span>
                       <span className="block text-xs text-muted-foreground">
                         {formatDateTime(r.createdAt)} · {r.toEmail}

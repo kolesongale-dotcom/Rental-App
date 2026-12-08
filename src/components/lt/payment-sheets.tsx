@@ -238,7 +238,7 @@ export function ReviewPaymentDialog({
 
 /** Company-wide reminder settings (from OpenKOS settings → reminders). */
 export function ReminderSettingsSheet({ settings, open, onOpenChange }: { settings: ReminderSettingsView; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const [v, setV] = useState({ enabled: settings.enabled, daysBefore: String(settings.daysBefore), overdueDays: settings.overdueDays.join(", ") });
+  const [v, setV] = useState({ enabled: settings.enabled, review: settings.review, daysBefore: String(settings.daysBefore), overdueDays: settings.overdueDays.join(", ") });
   const { submit, pending, errors } = useSubmit(() => onOpenChange(false));
   return (
     <FormSheet
@@ -256,6 +256,13 @@ export function ReminderSettingsSheet({ settings, open, onOpenChange }: { settin
           <span className="block text-sm text-muted-foreground">Sent from 8 a.m. Each reminder goes out once. Tenants without an email are skipped.</span>
         </span>
         <Switch id="enabled" checked={v.enabled} onCheckedChange={(enabled) => setV((p) => ({ ...p, enabled }))} />
+      </label>
+      <label htmlFor="review" className="flex items-start justify-between gap-4 rounded-lg border p-3">
+        <span>
+          <span className="block text-sm font-medium">Review before sending</span>
+          <span className="block text-sm text-muted-foreground">Automatic reminders and late-fee notices wait in Admin → Email → Outbox until you send them.</span>
+        </span>
+        <Switch id="review" checked={v.review} onCheckedChange={(review) => setV((p) => ({ ...p, review }))} />
       </label>
       <Field id="daysBefore" label="Days before the due date" error={errors.daysBefore} hint="0 turns the early reminder off. A reminder is also sent on the due date.">
         <Input

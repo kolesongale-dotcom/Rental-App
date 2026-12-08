@@ -41,7 +41,7 @@ export async function notifyStaff(n: { companyId: string; propertyId: string; ki
     const people = await staffRecipients(n.companyId, n.propertyId, n.kind);
     let sent = 0;
     for (const u of people) {
-      const ok = await sendMail(staffNoticeEmail({ to: u.email, name: u.name.split(" ")[0] || u.name, template: `staff_${n.kind}`, subject: n.subject, lines: n.lines, url: `${env().APP_URL}${n.path}`, action: n.action }));
+      const ok = await sendMail(staffNoticeEmail({ to: u.email, name: u.name.split(" ")[0] || u.name, template: `staff_${n.kind}`, subject: n.subject, lines: n.lines, url: `${env().APP_URL}${n.path}`, action: n.action }), { companyId: n.companyId });
       if (ok) sent++;
     }
     return sent;

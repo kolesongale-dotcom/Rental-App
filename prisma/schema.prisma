@@ -31,6 +31,8 @@ model Company {
   ticketPrefix        String      @default("MNT")
   /// Rent reminder emails to tenants (D-045). Off until the owner turns them on.
   remindersEnabled    Boolean     @default(false)
+  /// Hold automatic rent reminders in the Outbox for review before they go out (D-077).
+  reviewReminders     Boolean     @default(false)
   reminderDaysBefore  Int         @default(3)
   reminderOverdueDays Int[]       @default([1, 3, 7])
   /// Late fees on long-term rent (D-073). Amount: cents when flat, basis points (500 = 5%) of the invoice's rent when percent.
@@ -70,6 +72,7 @@ model Company {
   securityDeposits     SecurityDeposit[]
   propertyTasks        PropertyTask[]
   agreementTemplates   AgreementTemplate[]
+  outboundEmails       OutboundEmail[]
   reservations         Reservation[]
   stayPayments         StayPayment[]
   conversations        Conversation[]
@@ -649,20 +652,32 @@ enum EmailStatus {
   queued
   sent
   failed
+  held // in the Outbox, waiting for staff (D-077)
+  discarded
 }
 
 model OutboundEmail {
-  id        String      @id @default(cuid())
-  to        String
-  subject   String
-  template  String
-  status    EmailStatus @default(queued)
-  driver    String
-  error     String?
-  sentAt    DateTime?
-  createdAt DateTime    @default(now())
+  id          String      @id @default(cuid())
+  /// Set for company email (all but sign-in links), so each company sees its own log and Outbox.
+  companyId   String?
+  company     Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  to          String
+  subject     String
+  template    String
+  status      EmailStatus @default(queued)
+  driver      String
+  error       String?
+  /// Kept only while an email is held for review (D-077); cleared when it is sent or discarded.
+  heldText    String?
+  heldHtml    String?
+  decidedById String?
+  /// For a held rent reminder or late-fee notice: its ReminderLog key, marked delivered when sent.
+  reminderKey String?
+  sentAt      DateTime?
+  createdAt   DateTime    @default(now())
 
   @@index([createdAt])
+  @@index([companyId, status])
 }
 
 // ───────────────────────── Payments (Phase 2, slice 2) ─────────────────────────

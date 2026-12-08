@@ -5,7 +5,7 @@ import { authorize } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
-import { sendMail } from "@/lib/mail";
+import { holdMail, sendMail } from "@/lib/mail";
 import { rentReminderEmail, type RentReminderKind } from "@/lib/mail/templates";
 import { addDays, formatISODate, formatRange, fromDb, toDb, todayIn } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -36,7 +36,7 @@ const invoiceInclude = {
   },
 } as const;
 
-type Company = { id: string; name: string; phone: string | null; email: string | null };
+type Company = { id: string; name: string; phone: string | null; email: string | null; reviewReminders?: boolean };
 type InvoiceForReminder = {
   id: string;
   number: string;
@@ -89,13 +89,18 @@ async function claimAndSend(
   dedupeKey: string,
   mail: NonNullable<ReturnType<typeof message>>,
   sentById: string | null,
+  company: { id: string; hold: boolean },
 ) {
   const claimed = await db.$executeRaw`
     INSERT INTO "ReminderLog" ("id", "leaseId", "invoiceId", "type", "dedupeKey", "toEmail", "sentById")
     VALUES (gen_random_uuid()::text, ${inv.leaseId}, ${inv.id}, ${type}::"ReminderType", ${dedupeKey}, ${mail.to}, ${sentById})
     ON CONFLICT ("dedupeKey") DO NOTHING`;
   if (claimed === 0) return { sent: false as const };
-  const delivered = await sendMail(mail);
+  if (company.hold) {
+    await holdMail(mail, company.id, dedupeKey);
+    return { sent: true as const, delivered: true, held: true };
+  }
+  const delivered = await sendMail(mail, { companyId: company.id });
   if (delivered) await db.reminderLog.update({ where: { dedupeKey }, data: { delivered: true } });
   return { sent: true as const, delivered };
 }
@@ -109,11 +114,12 @@ const localHour = (timeZone: string, now: Date) =>
 export async function sendDueReminders(now = new Date()) {
   const companies = await db.company.findMany({
     where: { remindersEnabled: true },
-    select: { id: true, name: true, phone: true, email: true, timeZone: true, reminderDaysBefore: true, reminderOverdueDays: true },
+    select: { id: true, name: true, phone: true, email: true, timeZone: true, reminderDaysBefore: true, reminderOverdueDays: true, reviewReminders: true },
   });
   let sent = 0;
   let failed = 0;
   let noEmail = 0;
+  let held = 0;
   for (const c of companies) {
     if (localHour(c.timeZone, now) < REMINDER_HOUR) continue;
     const today = todayIn(c.timeZone, now);
@@ -137,15 +143,16 @@ export async function sendDueReminders(now = new Date()) {
         continue;
       }
       for (const { mail, suffix } of mails) {
-        const r = await claimAndSend(inv, kind.type, `${inv.id}:${kind.type}:${kind.days}${suffix}`, mail, null);
-        if (r.sent) {
+        const r = await claimAndSend(inv, kind.type, `${inv.id}:${kind.type}:${kind.days}${suffix}`, mail, null, { id: c.id, hold: c.reviewReminders });
+        if (r.sent && "held" in r) held++;
+        else if (r.sent) {
           sent++;
           if (!r.delivered) failed++;
         }
       }
     }
   }
-  return { companies: companies.length, sent, failed, tenantsWithoutEmail: noEmail };
+  return { companies: companies.length, sent, held, failed, tenantsWithoutEmail: noEmail };
 }
 
 /** "Send Reminder" on an invoice: at most once a day per invoice. */
@@ -166,7 +173,7 @@ export async function sendInvoiceReminder(ctx: StaffContext, invoiceId: string, 
     throw new ValidationError(only ? `${fullName(only.tenant)} has no email address. Add one on their tenant page.` : "No one on this lease has an email address. Add one on a tenant page.");
   }
   const results = [];
-  for (const { mail, suffix } of mails) results.push({ to: mail.to, ...(await claimAndSend(inv, "manual", `${inv.id}:manual:${today}${suffix}`, mail, ctx.userId)) });
+  for (const { mail, suffix } of mails) results.push({ to: mail.to, ...(await claimAndSend(inv, "manual", `${inv.id}:manual:${today}${suffix}`, mail, ctx.userId, { id: ctx.companyId, hold: false })) });
   const r = { sent: results.some((x) => x.sent), delivered: results.filter((x) => x.sent).every((x) => x.delivered) };
   if (!r.sent) throw new ValidationError("A reminder for this invoice was already sent today.");
   await audit({
@@ -190,7 +197,10 @@ export async function invoiceReminders(ctx: StaffContext, invoiceId: string) {
   const users = userIds.length
     ? await db.user.findMany({ where: { id: { in: userIds }, memberships: { some: { companyId: ctx.companyId } } }, select: { id: true, name: true } })
     : [];
+  const pending = await db.outboundEmail.findMany({ where: { companyId: ctx.companyId, status: "held", reminderKey: { in: rows.map((r) => r.dedupeKey) } }, select: { reminderKey: true } });
+  const held = new Set(pending.map((x) => x.reminderKey));
   return rows.map((r) => ({
+    held: held.has(r.dedupeKey),
     id: r.id,
     type: r.type,
     toEmail: r.toEmail,
@@ -205,9 +215,9 @@ export async function invoiceReminders(ctx: StaffContext, invoiceId: string) {
 export async function getReminderSettings(ctx: StaffContext) {
   const c = await db.company.findUniqueOrThrow({
     where: { id: ctx.companyId },
-    select: { remindersEnabled: true, reminderDaysBefore: true, reminderOverdueDays: true },
+    select: { remindersEnabled: true, reminderDaysBefore: true, reminderOverdueDays: true, reviewReminders: true },
   });
-  return { enabled: c.remindersEnabled, daysBefore: c.reminderDaysBefore, overdueDays: c.reminderOverdueDays };
+  return { enabled: c.remindersEnabled, daysBefore: c.reminderDaysBefore, overdueDays: c.reminderOverdueDays, review: c.reviewReminders };
 }
 
 export type ReminderSettingsView = Awaited<ReturnType<typeof getReminderSettings>>;
@@ -215,6 +225,7 @@ export type ReminderSettingsView = Awaited<ReturnType<typeof getReminderSettings
 export const reminderSettingsInput = z
   .object({
     enabled: z.boolean(),
+    review: z.boolean().default(false),
     daysBefore: z.coerce.number({ message: "Enter a number of days." }).int().min(0, "Use 0 to 30 days.").max(30, "Use 0 to 30 days."),
     overdueDays: z.string().transform((v, c) => {
       const parts = v.split(/[\s,]+/).filter(Boolean);
@@ -238,7 +249,7 @@ export async function updateReminderSettings(ctx: StaffContext, input: z.input<t
   const d = reminderSettingsInput.parse(input);
   await db.company.update({
     where: { id: ctx.companyId },
-    data: { remindersEnabled: d.enabled, reminderDaysBefore: d.daysBefore, reminderOverdueDays: d.overdueDays },
+    data: { remindersEnabled: d.enabled, reviewReminders: d.review, reminderDaysBefore: d.daysBefore, reminderOverdueDays: d.overdueDays },
   });
   await audit({ action: "settings.reminders", actorId: ctx.userId, companyId: ctx.companyId, targetType: "company", targetId: ctx.companyId, meta: d, ip });
 }

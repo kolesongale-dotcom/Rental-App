@@ -425,6 +425,7 @@ export async function sendBookingEmail(reservationId: string) {
       tripUrl: tripUrl(r.id),
       sign: sign || site,
     }),
+    { companyId: r.companyId },
   );
 }
 
@@ -451,6 +452,7 @@ export async function sendStatusEmail(reservationId: string, kind: "approved" | 
       tripUrl: tripUrl(r.id),
       sign: sign || site,
     }),
+    { companyId: r.companyId },
   );
 }
 

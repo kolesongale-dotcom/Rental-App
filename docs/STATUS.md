@@ -1,6 +1,9 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076). Next: email setup, Railway.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077). Next: Railway.
+
+### Email setup (2026-12-08)
+- `src/lib/mail/index.ts` (Resend driver, reply-to, hold/send/discard), `src/server/email-admin.ts`, Admin → Email, migrations `20261208130000_email_outbox` and `20261208130100_outbox_reminder_key`. Checked: `tests/integration/email-outbox.test.ts` (6). The Resend driver hasn't been tried against the real service (no API key yet).
 
 ### Staff emails (2026-12-08)
 - `src/server/notify-staff.ts`, hooks in `src/server/stay/site.ts` and `src/server/portal/data.ts`, My Account → Notifications, migration `20261208120000_staff_notices`. Checked: `tests/integration/staff-notices.test.ts` (4).
