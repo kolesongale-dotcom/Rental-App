@@ -53,8 +53,8 @@ export async function agreementSettings(ctx: StaffContext) {
       state: p.state,
       ltAgreementId: p.ltAgreementId,
       stAgreementId: p.stAgreementId,
-      hasLongTerm: p.units.some((u) => u.kind === "long_term"),
-      hasShortTerm: p.units.some((u) => u.kind === "short_term"),
+      hasLongTerm: p.units.some((u) => u.kind !== "short_term"),
+      hasShortTerm: p.units.some((u) => u.kind !== "long_term"),
     })),
   };
 }

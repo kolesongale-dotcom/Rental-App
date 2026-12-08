@@ -9,6 +9,7 @@ import { EntityWorkspaceLayout, WorkspaceTabs } from "@/components/shared/entity
 import { StatusBadge } from "@/components/shared/status-badge";
 import { leaseSheetDeps } from "../../../../lease-deps";
 import { UnitActions } from "./unit-actions";
+import { takesLeases } from "@/components/lt/lease-format";
 
 export async function loadUnitFrame(ctx: StaffContext, propertyId: string, unitId: string) {
   const [ws, deps] = await Promise.all([orNotFound(getUnitWorkspace(ctx, propertyId, unitId)), leaseSheetDeps(ctx)]);
@@ -44,7 +45,7 @@ export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; 
             units={deps.units}
             tenants={deps.tenants}
             today={deps.today}
-            can={{ update: can(ctx, "units.update"), assign: deps.can.create && !archived && unit.kind === "long_term" }}
+            can={{ update: can(ctx, "units.update"), assign: deps.can.create && !archived && takesLeases(unit.kind) }}
           />
         }
       >
@@ -52,9 +53,9 @@ export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; 
           active={active}
           tabs={[
             { key: "overview", label: "Overview", href: base },
-            // Short-term units are priced and booked through their listing, not rates and leases.
-            ...(unit.kind === "long_term" ? [{ key: "rates", label: "Rates", href: `${base}/rates` }] : []),
-            ...(unit.kind === "long_term" && can(ctx, "leases.view") ? [{ key: "leases", label: "Lease History", href: `${base}/leases` }] : []),
+            // Short-term units are priced and booked through their listing, not rates and leases. "Both" units have all of it.
+            ...(takesLeases(unit.kind) ? [{ key: "rates", label: "Rates", href: `${base}/rates` }] : []),
+            ...(takesLeases(unit.kind) && can(ctx, "leases.view") ? [{ key: "leases", label: "Lease History", href: `${base}/leases` }] : []),
           ]}
         />
         {children}

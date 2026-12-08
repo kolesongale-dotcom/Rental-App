@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useSubmit } from "@/components/lt/form";
 import { UnitFormSheet } from "@/components/lt/unit-form-sheet";
 import { LeaseFormSheet } from "@/components/lt/lease-form-sheet";
-import { UNIT_STATUS_FILTER, unitSize } from "@/components/lt/lease-format";
+import { UNIT_STATUS_FILTER, unitSize, takesLeases, UNIT_KIND_LABEL } from "@/components/lt/lease-format";
 import { formatCents } from "@/lib/money";
 import { billingLabel } from "@/lib/leases/schedule";
 import type { LeasableUnit, UnitView } from "@/server/portfolio";
@@ -53,14 +53,14 @@ export function UnitsTable({
   const { submit, pending } = useSubmit(() => setConfirm(null));
   const href = (u: UnitView) => `/lt/properties/${propertyId}/units/${u.id}`;
   const canAssign = (u: UnitView) =>
-    can.assign && u.kind === "long_term" && !u.archived && (u.status === "available" || u.status === "occupied") && (u.capacity === null || (u.activeLease?.tenants.length ?? 0) < u.capacity);
+    can.assign && takesLeases(u.kind) && !u.archived && (u.status === "available" || u.status === "occupied") && (u.capacity === null || (u.activeLease?.tenants.length ?? 0) < u.capacity);
 
   const columns: TableColumn<UnitView>[] = [
     { key: "name", label: "Unit", sortable: true, className: "font-medium", render: (u) => <>{u.name}{u.isWholeProperty && <span className="ml-2 text-xs font-normal text-muted-foreground">Whole property</span>}</> },
     {
       key: "_kind",
       label: "Type",
-      render: (u) => <Badge variant={u.kind === "short_term" ? "secondary" : "outline"}>{u.kind === "short_term" ? "Short-term" : "Long-term"}</Badge>,
+      render: (u) => <Badge variant={u.kind === "long_term" ? "outline" : "secondary"}>{UNIT_KIND_LABEL[u.kind]}</Badge>,
     },
     { key: "floor", label: "Floor", sortable: true, className: "text-muted-foreground", render: (u) => u.floorLabel ?? "—" },
     { key: "size", label: "Size", sortable: true, className: "text-muted-foreground whitespace-nowrap", render: unitSize },
@@ -74,7 +74,7 @@ export function UnitsTable({
       key: "_tenants",
       label: "Tenants",
       render: (u) =>
-        u.kind === "short_term" ? (
+        !takesLeases(u.kind) ? (
           <span className="text-muted-foreground">—</span>
         ) : u.activeLease ? (
           <span className="text-sm">

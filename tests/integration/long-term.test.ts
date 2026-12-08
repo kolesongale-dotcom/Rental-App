@@ -309,7 +309,7 @@ describe("unit kinds: short-term units from the UI", () => {
     await expect(updateUnit(owner, w.propA.id, u.id, { ...base, status: "occupied", name: "Kind Leased", kind: "short_term" })).rejects.toThrow(
       "This unit has long-term records. Archive them before making it short-term.",
     );
-    expect((await getUnitWorkspace(owner, w.propA.id, u.id)).unit.canChangeKind).toBe(false);
+    expect((await getUnitWorkspace(owner, w.propA.id, u.id)).unit.kindChoices).toEqual(["long_term", "both"]); // it can still become Both (D-081)
     const r = await createUnit(owner, w.propA.id, { ...base, name: "Kind Rated" });
     await setUnitRate(owner, w.propA.id, r.id, { amount: "1000", interval: "month", intervalCount: "1", effectiveFrom: today });
     await expect(updateUnit(owner, w.propA.id, r.id, { ...base, name: "Kind Rated", kind: "short_term" })).rejects.toThrow(/long-term records/);

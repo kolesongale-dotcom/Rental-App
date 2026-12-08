@@ -28,7 +28,7 @@ export default async function PropertyOverviewPage({ params }: { params: Promise
   const { id } = await params;
   const data = await loadPropertyFrame(ctx, id);
   const { property: p, stats } = data;
-  const lt = p.units.filter((u) => u.kind === "long_term");
+  const lt = p.units.filter((u) => u.kind !== "short_term");
   return (
     <PropertyFrame ctx={ctx} data={data} active="overview">
       <div className="space-y-6">

@@ -103,7 +103,7 @@ export async function createTicket(ctx: StaffContext, input: z.input<typeof tick
     if (d.unitId) {
       await tx.$queryRaw`SELECT "id" FROM "Unit" WHERE "id" = ${d.unitId} FOR UPDATE`;
       const unit = await stx.unit.findFirst({
-        where: { id: d.unitId, propertyId: d.propertyId, deletedAt: null, kind: "long_term" },
+        where: { id: d.unitId, propertyId: d.propertyId, deletedAt: null, kind: { in: ["long_term", "both"] } },
         select: { id: true, status: true, leases: { where: { status: "active" }, select: { id: true } } },
       });
       if (!unit) throw new ValidationError("Choose a unit of this property.", "unitId");
@@ -396,13 +396,13 @@ export type TicketDetail = Awaited<ReturnType<typeof getTicket>>;
 /** Property / unit choices for the New Ticket sheet (long-term units only). */
 export async function ticketFormDeps(ctx: StaffContext) {
   const props = await scopedDb(ctx).property.findMany({
-    where: { deletedAt: null, units: { some: { kind: "long_term", deletedAt: null } } },
+    where: { deletedAt: null, units: { some: { kind: { in: ["long_term", "both"] }, deletedAt: null } } },
     orderBy: { name: "asc" },
     select: {
       id: true,
       name: true,
       units: {
-        where: { kind: "long_term", deletedAt: null },
+        where: { kind: { in: ["long_term", "both"] }, deletedAt: null },
         orderBy: { name: "asc" },
         select: { id: true, name: true, status: true, leases: { where: { status: "active" }, select: { tenants: { where: { isPrimary: true }, select: { tenant: { select: { firstName: true, lastName: true } } } } } } },
       },

@@ -28,28 +28,56 @@ export class NightsTakenError extends ValidationError {
 }
 
 /**
+ * Refuse if an active block (other than `exceptId`) shares a night with [start, end), naming it:
+ * staff see which stay or lease is in the way (guests get a generic message, see stay/site.ts).
+ */
+async function refuseClash(tx: Tx, unitId: string, start: ISODate, end: ISODate, field: string, exceptId?: string) {
+  const clash = await tx.calendarBlock.findFirst({
+    where: { unitId, status: "active", startDate: { lt: toDb(end) }, endDate: { gt: toDb(start) }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    orderBy: { startDate: "asc" },
+    select: { reason: true, startDate: true, endDate: true, reservation: { select: { confirmationCode: true } }, lease: { select: { reference: true } } },
+  });
+  if (!clash) return;
+  const what =
+    clash.reason === "reservation"
+      ? `a guest stay${clash.reservation ? ` (${clash.reservation.confirmationCode})` : ""}`
+      : clash.reason === "lease"
+        ? `lease ${clash.lease?.reference ?? ""}`.trim()
+        : clash.reason === "quote_hold"
+          ? "a guest checking out"
+          : "a hold";
+  throw new NightsTakenError(`Those dates overlap ${what}, ${formatRange(fromDb(clash.startDate), addDays(fromDb(clash.endDate), -1))}. Pick other dates.`, field);
+}
+
+/**
  * Hold nights on a unit inside a transaction. Locks the unit row first so holds on one
  * unit queue up; the exclusion constraint is the final guard. Throws NightsTakenError.
  */
 export async function holdNights(
   tx: Tx,
-  h: { companyId: string; propertyId: string; unitId: string; listingId?: string | null; startDate: ISODate; endDate: ISODate; reason: BlockReason; source?: "direct" | "operator"; reservationId?: string | null; notes?: string | null; createdById?: string | null },
+  h: { companyId: string; propertyId: string; unitId: string; listingId?: string | null; startDate: ISODate; endDate: ISODate; reason: BlockReason; source?: "direct" | "operator"; reservationId?: string | null; leaseId?: string | null; notes?: string | null; createdById?: string | null },
+  field = "startDate",
 ) {
   await tx.$queryRaw`SELECT id FROM "Unit" WHERE id = ${h.unitId} FOR UPDATE`;
-  const clash = await tx.calendarBlock.findFirst({
-    where: { unitId: h.unitId, status: "active", startDate: { lt: toDb(h.endDate) }, endDate: { gt: toDb(h.startDate) } },
-    select: { reason: true, startDate: true, endDate: true },
-  });
-  if (clash) {
-    const what = clash.reason === "reservation" ? "a reservation" : "a hold";
-    throw new NightsTakenError(`Those nights overlap ${what} (${formatRange(fromDb(clash.startDate), addDays(fromDb(clash.endDate), -1))}). Pick other dates.`, "startDate");
-  }
+  await refuseClash(tx, h.unitId, h.startDate, h.endDate, field);
   try {
     // The exclusion constraint is the last word (e.g. a writer that skipped the lock).
     return await tx.calendarBlock.create({
       data: { ...h, startDate: toDb(h.startDate), endDate: toDb(h.endDate), source: h.source ?? "operator" },
       select: { id: true },
     });
+  } catch (e) {
+    if (isOverlapError(e)) throw new NightsTakenError();
+    throw e;
+  }
+}
+
+/** Change an active block's dates (e.g. a lease's end date moved), with the same checks as holdNights. */
+export async function moveNights(tx: Tx, b: { id: string; unitId: string }, startDate: ISODate, endDate: ISODate, field = "endDate") {
+  await tx.$queryRaw`SELECT id FROM "Unit" WHERE id = ${b.unitId} FOR UPDATE`;
+  await refuseClash(tx, b.unitId, startDate, endDate, field, b.id);
+  try {
+    await tx.calendarBlock.update({ where: { id: b.id }, data: { startDate: toDb(startDate), endDate: toDb(endDate) } });
   } catch (e) {
     if (isOverlapError(e)) throw new NightsTakenError();
     throw e;
@@ -76,7 +104,7 @@ export const blockInput = z
 export async function createBlock(ctx: StaffContext, input: z.input<typeof blockInput>, ip?: string) {
   const d = blockInput.parse(input);
   const unit = await scopedDb(ctx).unit.findFirst({
-    where: { id: d.unitId, deletedAt: null, kind: "short_term" },
+    where: { id: d.unitId, deletedAt: null, kind: { in: ["short_term", "both"] } },
     select: { id: true, propertyId: true, listings: { where: { deletedAt: null, status: { not: "archived" } }, select: { id: true }, take: 1 } },
   });
   if (!unit) throw new ValidationError("Choose a unit.", "unitId");
@@ -101,6 +129,7 @@ export async function releaseBlock(ctx: StaffContext, id: string, ip?: string) {
   if (!b) throw new NotFoundError();
   authorize(ctx, "calendar.manage", { propertyId: b.propertyId });
   if (b.reason === "reservation" || b.reason === "quote_hold") throw new ValidationError("Change the reservation to free these nights.");
+  if (b.reason === "lease") throw new ValidationError("These nights belong to a lease. Change its end date or record the move-out to free them.");
   if (b.status !== "active") throw new ValidationError("These nights are already open.");
   await scopedDb(ctx).calendarBlock.update({ where: { id }, data: { status: "released", releasedAt: new Date(), releasedById: ctx.userId } });
   await audit({ action: "calendar.release", actorId: ctx.userId, companyId: ctx.companyId, targetType: "calendar_block", targetId: id, propertyId: b.propertyId, meta: { startDate: fromDb(b.startDate), endDate: fromDb(b.endDate) }, ip });
@@ -118,7 +147,7 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
   const start = `${month}-01`;
   const end = addMonths(start, 1);
   const days = nightsBetween(start, end);
-  const where = { deletedAt: null, kind: "short_term" as const, ...(propertyId ? { propertyId } : {}) };
+  const where = { deletedAt: null, kind: { in: ["short_term" as const, "both" as const] }, ...(propertyId ? { propertyId } : {}) };
   const units = await scopedDb(ctx).unit.findMany({
     where,
     select: {
@@ -133,7 +162,19 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
   const blocks = await scopedDb(ctx).calendarBlock.findMany({
     where: { status: "active", unitId: { in: units.map((u) => u.id) }, startDate: { lt: toDb(end) }, endDate: { gt: toDb(start) } },
     orderBy: { startDate: "asc" },
-    select: { id: true, unitId: true, reason: true, startDate: true, endDate: true, notes: true, reservationId: true, source: true, reservation: { select: { confirmationCode: true, status: true, guest: { select: { firstName: true, lastName: true } } } } },
+    select: {
+      id: true,
+      unitId: true,
+      reason: true,
+      startDate: true,
+      endDate: true,
+      notes: true,
+      reservationId: true,
+      leaseId: true,
+      source: true,
+      reservation: { select: { confirmationCode: true, status: true, guest: { select: { firstName: true, lastName: true } } } },
+      lease: { select: { reference: true, primaryTenant: { select: { firstName: true, lastName: true } } } },
+    },
   });
   const holds = await scopedDb(ctx).calendarBlock.findMany({
     where: { status: "active", reason: { in: ["owner_block", "preparation", "maintenance"] }, unitId: { in: units.map((u) => u.id) }, endDate: { gt: toDb(today) } },
@@ -163,9 +204,10 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
       live: rows.filter((r) => r.listing?.status === "published").length,
       occupancy: rows.length ? Math.round((booked / (rows.length * days)) * 100) : 0,
       bookedNights: booked,
-      holdsThisMonth: shaped.filter((b) => b.reason !== "reservation" && b.reason !== "quote_hold").length,
+      holdsThisMonth: shaped.filter((b) => b.reason !== "reservation" && b.reason !== "quote_hold" && b.reason !== "lease").length,
     },
     canManage: can(ctx, "calendar.manage"),
+    canLeases: can(ctx, "leases.view"),
   };
 }
 

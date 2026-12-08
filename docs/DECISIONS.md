@@ -407,3 +407,17 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Shown as "06/01/2025 – 05/31/2026", "…, then month-to-month", or "Month-to-month".
 - Leases that roll over aren't counted in "expiring soon" or listed as "Lease ends…" on the dashboard; the lease list stats count them separately as `rolling`.
 - Renewing a rolling lease after its end date: its unpaid holdover rent invoices are voided and the new lease bills those periods at the new rent, so nothing is billed twice. If some holdover months were paid, the new term starts after them. Renewal and moving to another unit carry the setting over.
+
+## Units that are both leased and booked nightly (2026-12-08)
+
+**D-081 · A unit can be "Both": leased part of the year and booked by guests the rest (a beach unit rented nightly in summer and leased off-season).**
+- New unit type `both`, shown as "Both". It appears everywhere long-term units do (assign tenant, rates, lease history, maintenance, dashboard counts) and everywhere short-term units do (listings, calendar, reports, tasks).
+- Every active lease on a Both unit owns a calendar block (reason `lease`, linked to the lease) over [start date, end date). The existing exclusion constraint `calendar_block_no_overlap` then refuses a lease and a stay that share a night, from either side. No new overlap logic. A check constraint keeps `leaseId` set exactly when the reason is `lease`.
+- No turnover gap: a guest can check in on the lease's last day.
+- A lease on a Both unit must have a fixed end date and can't continue month-to-month (D-080), or the unit could never go back to nightly bookings. The lease forms turn that box off for these units.
+- Lifecycle: creating a lease writes its block in the same transaction. Changing the end date moves it. Renewal gives the new lease a block starting on the old lease's last day, so no single free night falls between the terms. Move-out releases it (or shortens it to the move-out date if that's still ahead). Moving tenants to a Both unit writes one there.
+- A clash is a readable error naming what's in the way, e.g. "Those dates overlap a guest stay (ABC123), 06/10/2027 – 06/12/2027". Guests on the booking site still only see that the nights are booked. A lost race on the constraint gets the same handling the booking path already used.
+- The listing stays published during a lease: guests see the unit and can book dates after the lease.
+- The calendar shows lease nights as striped violet bars labelled "Lease · tenant name", with a link to the lease. They can't be released from the calendar.
+- Changing type: any unit can become Both. Its active leases must then have fixed, non-rolling end dates, and they get their blocks then. Leaving Both follows the old rules: to Long-term needs no live listing or reservations, to Short-term needs no leases or rates. Lease blocks are released on the way to Long-term. Asking rent is refused only on Short-term units.
+- A Both unit's page shows a Seasons panel: the current or next lease and the next guest stay side by side.

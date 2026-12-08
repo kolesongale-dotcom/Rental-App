@@ -27,7 +27,7 @@ export async function ltOverview(ctx: StaffContext, propertyId: string | null) {
   const open = { status: { in: ["pending", "partial"] as ("pending" | "partial")[] } };
 
   const units = can(ctx, "units.view")
-    ? await sdb.unit.groupBy({ by: ["status"], where: { kind: "long_term", deletedAt: null, ...prop }, _count: true })
+    ? await sdb.unit.groupBy({ by: ["status"], where: { kind: { in: ["long_term", "both"] }, deletedAt: null, ...prop }, _count: true })
     : null;
   const unitCount = (s: string) => units?.find((u) => u.status === s)?._count ?? 0;
   const totalUnits = units?.reduce((a, u) => a + u._count, 0) ?? 0;

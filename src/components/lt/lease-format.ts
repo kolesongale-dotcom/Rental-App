@@ -6,6 +6,12 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS } from "@/lib/payments/allocate"
 export const dueDayText = (l: { dueDay: number; billingInterval: string }) =>
   l.billingInterval === "week" ? "Weekly" : l.dueDay === 31 ? "Last day" : ordinal(l.dueDay);
 
+export const UNIT_KIND_LABEL = { long_term: "Long-term", short_term: "Short-term", both: "Both" } as const;
+/** Leased to tenants (long-term or both). */
+export const takesLeases = (kind: string) => kind !== "short_term";
+/** Booked by guests (short-term or both). */
+export const takesStays = (kind: string) => kind !== "long_term";
+
 type Term = { startDate: string; endDate: string | null; continuesMonthToMonth?: boolean };
 
 /**

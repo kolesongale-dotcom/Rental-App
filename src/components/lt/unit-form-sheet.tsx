@@ -15,6 +15,8 @@ export type UnitFormValue = {
   kind: string;
   /** False when the unit has leases/rates (long-term) or a listing/reservations (short-term). */
   canChangeKind: boolean;
+  /** The types this unit may switch to (its own included). */
+  kindChoices: readonly string[];
   floorLabel: string | null;
   capacity: number | null;
   bedrooms: number | null;
@@ -30,6 +32,7 @@ export type UnitFormValue = {
 export const UNIT_KIND_OPTIONS = [
   { value: "long_term", label: "Long-term" },
   { value: "short_term", label: "Short-term" },
+  { value: "both", label: "Both" },
 ];
 
 export const UNIT_STATUS_OPTIONS = [
@@ -111,10 +114,10 @@ export function UnitFormSheet({
         error={errors.kind}
         hint={
           unit && !unit.canChangeKind
-            ? unit.kind === "short_term"
-              ? "This unit has a listing or reservations, so it stays short-term."
-              : "This unit has leases or rent rates, so it stays long-term."
-            : "Long-term units are leased to tenants. Short-term units are booked by guests."
+            ? "This unit has leases and a listing or reservations, so it stays both."
+            : v.kind === "both"
+              ? "Leased part of the year and booked by guests the rest. Its leases need a fixed end date."
+              : "Long-term units are leased to tenants. Short-term units are booked by guests."
         }
       >
         <Select value={v.kind} onValueChange={(kind) => setV((p) => ({ ...p, kind }))} disabled={!!unit && !unit.canChangeKind}>
@@ -122,7 +125,7 @@ export function UnitFormSheet({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {UNIT_KIND_OPTIONS.map((o) => (
+            {UNIT_KIND_OPTIONS.filter((o) => !unit || unit.kindChoices.includes(o.value)).map((o) => (
               <SelectItem key={o.value} value={o.value}>
                 {o.label}
               </SelectItem>

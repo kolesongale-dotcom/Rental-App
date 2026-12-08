@@ -22,8 +22,13 @@ const STYLE: Record<string, { bar: string; key: string }> = {
   preparation: { bar: "bg-emerald-500 text-white dark:text-emerald-950", key: "bg-emerald-500" },
   maintenance: { bar: "bg-rose-500 text-white dark:text-rose-950", key: "bg-rose-500" },
   owner_block: { bar: "bg-amber-400 text-amber-950", key: "bg-amber-400" },
+  // Leased nights on a unit that is also leased (D-081): striped, so it reads as "not for guests" rather than a stay.
+  lease: {
+    bar: "bg-violet-100 text-violet-950 ring-1 ring-inset ring-violet-500/60 bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(139_92_246/0.18)_6px_12px)] dark:bg-violet-950 dark:text-violet-100",
+    key: "bg-violet-100 ring-1 ring-inset ring-violet-500/60 bg-[repeating-linear-gradient(135deg,transparent_0_3px,rgb(139_92_246/0.35)_3px_6px)]",
+  },
 };
-const LEGEND = ["reservation", "quote_hold", "owner_block", "preparation", "maintenance"] as const;
+const LEGEND = ["reservation", "quote_hold", "lease", "owner_block", "preparation", "maintenance"] as const;
 const LEGEND_LABEL = (r: (typeof LEGEND)[number]) => (r === "quote_hold" ? "Request" : BLOCK_REASON_LABELS[r]);
 
 const dayIndex = (start: string, d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000);
@@ -37,7 +42,8 @@ function segment(b: { startDate: string; endDate: string; reason: string }, star
   const s = dayIndex(start, b.startDate);
   const e = dayIndex(start, b.endDate);
   if (e <= 0 || s >= days || e <= s) return null;
-  const half = b.reason === "reservation" ? 1 : 0;
+  // Stays and leases both hand over mid-day: the last day of a lease is a guest's check-in day.
+  const half = b.reason === "reservation" || b.reason === "lease" ? 1 : 0;
   const from = s < 0 ? 2 : 2 + s * 2 + half;
   const to = e >= days ? 2 + days * 2 : 2 + e * 2 + half;
   return to > from ? { from, to, nights: Math.min(e, days) - Math.max(s, 0), before: s < 0, after: e > days } : null;
@@ -59,7 +65,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <ModuleHeader variant="st" crumbs={[{ title: "Dashboard", href: "/st" }, { title: "Calendar" }]} />
-      <PageHeader title="Calendar" description="Booked nights, owner holds, preparation and maintenance for every short-term unit." />
+      <PageHeader title="Calendar" description="Booked nights, leases, owner holds, preparation and maintenance for every unit guests can book." />
       <PageBody>
         {m.invalid && <Callout live tone="warning" title="That month isn't valid">“{m.invalid}” isn&apos;t a month (YYYY-MM). Showing {label}.</Callout>}
         <StatTiles
@@ -107,7 +113,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 </div>
                 {m.rows.map((u) => {
                   const blocks = m.blocks.filter((b) => b.unitId === u.id);
-                  const holds = blocks.filter((b) => b.reason !== "reservation").length;
+                  const holds = blocks.filter((b) => b.reason !== "reservation" && b.reason !== "lease").length;
+                  const leased = blocks.some((b) => b.reason === "lease");
                   return (
                     <div key={u.id} className="group/row grid border-b last:border-b-0" style={{ gridTemplateColumns: columns }}>
                       <div className="sticky left-0 z-20 min-w-0 border-r bg-card px-3 py-2.5 group-hover/row:bg-muted" style={{ gridColumn: 1, gridRow: 1 }}>
@@ -116,6 +123,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                         <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
                           <span className="font-medium text-foreground">{Math.round((u.booked / m.days) * 100)}%</span> booked
                           {holds ? ` · ${plural(holds, "hold")}` : ""}
+                          {leased ? " · leased" : ""}
                           {!u.listing ? " · no listing" : u.listing.status !== "published" ? ` · ${u.listing.status}` : ""}
                         </p>
                       </div>
@@ -127,11 +135,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                         const seg = segment(b, m.start, m.days);
                         if (!seg) return null;
                         const guest = b.reservation ? `${b.reservation.guest.firstName} ${b.reservation.guest.lastName}` : null;
-                        const name = guest ?? BLOCK_REASON_LABELS[b.reason];
+                        const tenant = b.lease ? `${b.lease.primaryTenant.firstName} ${b.lease.primaryTenant.lastName}` : null;
+                        const name = guest ?? (tenant ? `Lease · ${tenant}` : BLOCK_REASON_LABELS[b.reason]);
                         const dates = formatRange(b.startDate, lastNight(b.endDate));
                         const cls = cn("relative z-10 my-2 flex min-w-0 items-center overflow-hidden px-2 text-xs font-medium shadow-xs", STYLE[b.reservation?.status === "pending" ? "quote_hold" : b.reason].bar, seg.before ? "rounded-l-none" : "rounded-l-md", seg.after ? "rounded-r-none" : "rounded-r-md");
                         return (
-                          <HoldBar key={b.id} id={b.id} heading={`${name} · ${u.listing?.title ?? u.name}`} dates={dates} notes={b.reservation ? `${b.reservation.status === "pending" ? "Request" : "Reservation"} ${b.reservation.confirmationCode}` : b.notes} href={b.reservationId && canReservations ? `/st/reservations/${b.reservationId}` : undefined} canRelease={m.canManage && b.reason !== "reservation" && b.reason !== "quote_hold"} className={cls} style={{ gridColumn: `${seg.from} / ${seg.to}`, gridRow: 1 }}>
+                          <HoldBar key={b.id} id={b.id} heading={`${name} · ${u.listing?.title ?? u.name}`} dates={dates} notes={b.reservation ? `${b.reservation.status === "pending" ? "Request" : "Reservation"} ${b.reservation.confirmationCode}` : b.lease ? `Leased to a long-term tenant (${b.lease.reference}). Guests can book from the lease's last day.` : b.notes} href={b.reservationId && canReservations ? `/st/reservations/${b.reservationId}` : b.leaseId && m.canLeases ? `/lt/leases/${b.leaseId}` : undefined} linkLabel={b.leaseId ? "Open lease" : undefined} canRelease={m.canManage && b.reason !== "reservation" && b.reason !== "quote_hold" && b.reason !== "lease"} className={cls} style={{ gridColumn: `${seg.from} / ${seg.to}`, gridRow: 1 }}>
                             <span className="truncate">{name}{seg.nights > 2 ? <span className="font-normal opacity-80"> · {seg.nights}n</span> : null}</span>
                           </HoldBar>
                         );

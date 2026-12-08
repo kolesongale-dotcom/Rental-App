@@ -30,7 +30,7 @@ export type LeaseSummary = {
   paymentLinkUrl: string | null;
   notes: string | null;
   overdueCents: number;
-  unit: { id: string; name: string };
+  unit: { id: string; name: string; kind?: string };
   property: { id: string; name: string };
   tenants: { id: string; name: string; isPrimary: boolean }[];
   occupants?: { name: string; relationship: string | null }[];
@@ -60,6 +60,9 @@ export function LeaseEditSheet({ lease, open, onOpenChange }: { lease: LeaseSumm
   const [occupants, setOccupants] = useState((lease.occupants ?? []).map((o) => ({ name: o.name, relationship: o.relationship ?? "" })));
   const { submit, pending, errors } = useSubmit(() => onOpenChange(false));
   const active = lease.status === "active";
+  // A unit that also takes guest stays can't roll over (D-081).
+  const seasonal = lease.unit.kind === "both";
+  const rolls = !seasonal && v.continuesMonthToMonth;
   return (
     <FormSheet
       open={open}
@@ -72,6 +75,7 @@ export function LeaseEditSheet({ lease, open, onOpenChange }: { lease: LeaseSumm
         submit(() =>
           updateLeaseAction(lease.id, {
             ...v,
+            continuesMonthToMonth: rolls,
             depositReceivedOn: v.depositReceivedOn || undefined,
             occupants: occupants.filter((o) => o.name.trim()),
           }),
@@ -96,11 +100,15 @@ export function LeaseEditSheet({ lease, open, onOpenChange }: { lease: LeaseSumm
         <Input id="endDate" type="date" value={v.endDate} min={lease.startDate} disabled={!active} onChange={(e) => setV((p) => ({ ...p, endDate: e.target.value }))} />
       </Field>
       <label htmlFor="continuesMonthToMonth" className="flex items-start gap-3">
-        <Checkbox id="continuesMonthToMonth" checked={v.continuesMonthToMonth} onCheckedChange={(c) => setV((p) => ({ ...p, continuesMonthToMonth: c === true }))} disabled={!active} className="mt-0.5" />
-        <span className="space-y-0.5">
-          <span className="block text-sm font-medium">Continues month-to-month after this date</span>
-          <span className="block text-xs text-muted-foreground">Rent keeps being billed each period until someone moves out. Unchecked, the lease expires and billing stops.</span>
-        </span>
+        <Checkbox id="continuesMonthToMonth" checked={rolls} onCheckedChange={(c) => setV((p) => ({ ...p, continuesMonthToMonth: c === true }))} disabled={!active || seasonal} className="mt-0.5" />
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">Continues month-to-month after this date</span>
+                <span className="block text-xs text-muted-foreground">
+                  {seasonal
+                    ? "Not for a unit that also takes guest stays: the lease must end so its nights can be booked again."
+                    : "Rent keeps being billed each period until someone moves out. Unchecked, the lease expires and billing stops."}
+                </span>
+              </span>
       </label>
       <Field id="depositReceivedOn" label="Deposit received on" optional error={errors.depositReceivedOn}>
         <DateInput id="depositReceivedOn" value={v.depositReceivedOn} onChange={(x) => setV((p) => ({ ...p, depositReceivedOn: x }))} />

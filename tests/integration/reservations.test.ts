@@ -216,7 +216,7 @@ describe("staff bookings and isolation", () => {
     expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).source).toBe("operator");
     expect(guestMail()).toMatchObject({ template: "stay_confirmed", to: "phone@example.com" });
     await expect(createReservation(managerA, { listingId: listingB, checkIn: day(100), checkOut: day(103), adults: "2", firstName: "X", lastName: "Y", email: "x@example.com", sendEmail: false })).rejects.toThrow(/Choose a listing/);
-    await expect(createReservation(owner, { listingId: listingA, checkIn: day(101), checkOut: day(104), adults: "1", firstName: "X", lastName: "Y", email: "x@example.com", sendEmail: false })).rejects.toThrow(/overlap a reservation/);
+    await expect(createReservation(owner, { listingId: listingA, checkIn: day(101), checkOut: day(104), adults: "1", firstName: "X", lastName: "Y", email: "x@example.com", sendEmail: false })).rejects.toThrow(/overlap a guest stay/);
   });
 
   it("manager A sees only A's reservations, guests and threads", async () => {

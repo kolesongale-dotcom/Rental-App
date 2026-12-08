@@ -15,6 +15,7 @@ import { generateForLease } from "./invoice-engine";
 import { fullName } from "./tenants";
 import { attachLeaseAgreement } from "../agreements";
 import { carryLateFee } from "./late-fees";
+import { checkDualModeTerms, holdLeaseNights, holdsNights, moveLeaseNights, releaseLeaseNights, rethrowOverlap } from "./lease-calendar";
 
 /**
  * Leases (adapted from OpenKOS CreateLease / RenewLease / MoveOutLease /
@@ -143,7 +144,7 @@ export function rentStatus(invoices: OpenInvoice[], today: ISODate): RentStatus 
 }
 
 const listInclude = {
-  unit: { select: { id: true, name: true, isWholeProperty: true } },
+  unit: { select: { id: true, name: true, isWholeProperty: true, kind: true } },
   property: { select: { id: true, name: true, city: true } },
   tenants: { include: { tenant: { select: { id: true, firstName: true, lastName: true, phone: true } } }, orderBy: { isPrimary: "desc" } },
   invoices: {
@@ -347,7 +348,7 @@ export async function createLease(ctx: StaffContext, input: z.input<typeof lease
   const tenantIds = [...new Set(d.tenantIds)];
   const sdb = scopedDb(ctx);
   const unit = await sdb.unit.findFirst({
-    where: { id: d.unitId, deletedAt: null, kind: "long_term" },
+    where: { id: d.unitId, deletedAt: null, kind: { in: ["long_term", "both"] } },
     include: { property: true, leases: { where: { status: "active" }, select: { id: true } } },
   });
   if (!unit) throw new NotFoundError();
@@ -378,6 +379,7 @@ export async function createLease(ctx: StaffContext, input: z.input<typeof lease
 
     checkCapacity(fresh.capacity, 0, tenantIds.length);
     await checkWholePropertyConflict(tx, fresh);
+    checkDualModeTerms(unit.kind, { startDate: d.startDate, endDate: d.endDate ?? null, continuesMonthToMonth: d.continuesMonthToMonth });
     if (!d.endDate) throw new ValidationError("Enter the lease end date.", "endDate");
     if (d.rent === undefined) throw new ValidationError("Enter the rent.", "rent");
     const reference = await nextNumber(plain(tx), ctx.companyId, "lease", Number(today.slice(0, 4)));
@@ -405,11 +407,13 @@ export async function createLease(ctx: StaffContext, input: z.input<typeof lease
         tenants: { create: tenantIds.map((tenantId, i) => ({ tenantId, isPrimary: i === 0 })) },
       },
     });
+    // A unit that also takes short stays: the lease holds its nights on the calendar (D-081).
+    if (holdsNights(unit.kind)) await holdLeaseNights(plain(tx), { id: lease.id, companyId: ctx.companyId, propertyId: unit.propertyId, unitId: unit.id, startDate: d.startDate, endDate: d.endDate }, ctx.userId);
     await tx.unit.update({ where: { id: unit.id }, data: { status: "occupied" } });
     await attachLeaseAgreement(plain(tx), lease, ctx.userId);
     const created = await generateForLease(plain(tx), lease.id, today);
     return { leaseId: lease.id, joined: false, created };
-  });
+  }).catch(rethrowOverlap);
 
   await audit({
     action: result.joined ? "leases.add_tenants" : "leases.create",
@@ -444,7 +448,7 @@ export const leaseUpdateInput = z.object({
 export async function updateLease(ctx: StaffContext, id: string, input: z.input<typeof leaseUpdateInput>, ip?: string) {
   const d = leaseUpdateInput.parse(input);
   const sdb = scopedDb(ctx);
-  const lease = await sdb.lease.findFirst({ where: { id } });
+  const lease = await sdb.lease.findFirst({ where: { id }, include: { unit: { select: { kind: true } } } });
   if (!lease) throw new NotFoundError();
   authorize(ctx, "leases.update", { propertyId: lease.propertyId });
   const start = fromDb(lease.startDate);
@@ -453,6 +457,7 @@ export async function updateLease(ctx: StaffContext, id: string, input: z.input<
   const endChanged = d.endDate !== fromDb(lease.endDate);
   const rollingChanged = rolling !== lease.continuesMonthToMonth;
   if ((endChanged || rollingChanged) && lease.status !== "active") throw new ValidationError("Only an active lease's end date can change.", "endDate");
+  if (lease.status === "active") checkDualModeTerms(lease.unit.kind, { startDate: start, endDate: d.endDate, continuesMonthToMonth: rolling });
   // A lease that continues month-to-month is billed past its end date, so later invoices are expected.
   if ((endChanged || rollingChanged) && !rolling) {
     const beyond = await sdb.invoice.count({
@@ -481,8 +486,11 @@ export async function updateLease(ctx: StaffContext, id: string, input: z.input<
         data: { paymentLinkUrl: d.paymentLinkUrl },
       });
     }
+    if (endChanged && lease.status === "active" && holdsNights(lease.unit.kind)) {
+      await moveLeaseNights(plain(tx), { id, companyId: ctx.companyId, propertyId: lease.propertyId, unitId: lease.unitId, startDate: start, endDate: d.endDate }, ctx.userId);
+    }
     if ((endChanged || rollingChanged) && lease.status === "active") await generateForLease(plain(tx), id, await companyToday(ctx.companyId));
-  });
+  }).catch(rethrowOverlap);
   await audit({ action: "leases.update", actorId: ctx.userId, companyId: ctx.companyId, targetType: "lease", targetId: id, propertyId: lease.propertyId, ip });
 }
 
@@ -521,6 +529,7 @@ export async function renewLease(ctx: StaffContext, id: string, input: z.input<t
   const months = d.extensionUnit === "years" ? d.extensionValue * 12 : d.extensionValue;
   let newStart = addDays(leaseEnd, 1);
   let newEnd = addDays(addMonths(newStart, months), -1);
+  checkDualModeTerms(lease.unit.kind, { startDate: newStart, endDate: newEnd, continuesMonthToMonth: lease.continuesMonthToMonth });
 
   const newId = await sdb.$transaction(async (tx) => {
     await lockUnit(tx, lease.unitId);
@@ -571,11 +580,16 @@ export async function renewLease(ctx: StaffContext, id: string, input: z.input<t
         tenants: { create: lease.tenants.map((t) => ({ tenantId: t.tenantId, isPrimary: t.isPrimary })) },
       },
     });
+    if (holdsNights(lease.unit.kind)) {
+      // The old block ends where the old lease's last day starts ([) ranges), so the new one starts
+      // there too: no single free night between the two terms.
+      await holdLeaseNights(plain(tx), { id: next.id, companyId: ctx.companyId, propertyId: lease.propertyId, unitId: lease.unitId, startDate: leaseEnd, endDate: newEnd }, ctx.userId, "form");
+    }
     await attachLeaseAgreement(plain(tx), next, ctx.userId);
     await tx.unit.update({ where: { id: lease.unitId }, data: { status: "occupied" } });
     await generateForLease(plain(tx), next.id, today);
     return next.id;
-  });
+  }).catch(rethrowOverlap);
   await audit({
     action: "leases.renew",
     actorId: ctx.userId,
@@ -694,7 +708,7 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
   if (transfer && d.settlement) throw new ValidationError("A deposit cannot be settled while moving to another unit.", "settlement");
   const target = transfer
     ? await sdb.unit.findFirst({
-        where: { id: d.targetUnitId, deletedAt: null, kind: "long_term" },
+        where: { id: d.targetUnitId, deletedAt: null, kind: { in: ["long_term", "both"] } },
         include: { leases: { where: { status: "active" }, include: { tenants: true } } },
       })
     : null;
@@ -721,6 +735,12 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
         notes: d.notes ?? lease.notes,
       },
     });
+    // Its calendar nights reopen (D-081): all of them, or those after a move-out still ahead.
+    if (d.moveOutDate > fromDb(lease.startDate) && d.moveOutDate > today && holdsNights(lease.unit.kind)) {
+      await moveLeaseNights(plain(tx), { id, companyId: ctx.companyId, propertyId: lease.propertyId, unitId: lease.unitId, startDate: fromDb(lease.startDate), endDate: d.moveOutDate }, ctx.userId);
+    } else {
+      await releaseLeaseNights(plain(tx), id, ctx.userId);
+    }
     const voided = await tx.invoice.updateMany({
       where: { leaseId: id, status: "pending", paidCents: 0, periodStart: { gt: toDb(d.moveOutDate) } },
       data: { status: "void", voidedAt: new Date(), voidedById: ctx.userId, voidReason: `Lease ended ${d.moveOutDate}` },
@@ -753,6 +773,8 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
         });
         const dayAfter = addDays(d.moveOutDate, 1);
         const start = lastBilled?.periodEnd ? maxDate(dayAfter, addDays(fromDb(lastBilled.periodEnd), 1)) : dayAfter;
+        const endDate = lease.endDate && fromDb(lease.endDate) > start ? fromDb(lease.endDate) : null;
+        checkDualModeTerms(target.kind, { startDate: start, endDate, continuesMonthToMonth: lease.continuesMonthToMonth });
         const reference = await nextNumber(plain(tx), ctx.companyId, "lease", Number(today.slice(0, 4)));
         const created = await tx.lease.create({
           data: {
@@ -762,7 +784,7 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
             reference,
             primaryTenantId: lease.primaryTenantId,
             startDate: toDb(start),
-            endDate: lease.endDate && fromDb(lease.endDate) > start ? lease.endDate : null,
+            endDate: toDb(endDate),
             continuesMonthToMonth: lease.continuesMonthToMonth,
             rentCents: d.targetRent ?? lease.rentCents,
             billingInterval: lease.billingInterval,
@@ -780,13 +802,16 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
           },
         });
         newLeaseId = created.id;
+        if (holdsNights(target.kind) && endDate) {
+          await holdLeaseNights(plain(tx), { id: created.id, companyId: ctx.companyId, propertyId: target.propertyId, unitId: target.id, startDate: start, endDate }, ctx.userId, "targetUnitId");
+        }
         await attachLeaseAgreement(plain(tx), created, ctx.userId);
         await generateForLease(plain(tx), created.id, today);
       }
       await tx.unit.update({ where: { id: target.id }, data: { status: "occupied" } });
     }
     return { voided: voided.count, newLeaseId };
-  });
+  }).catch(rethrowOverlap);
 
   await audit({
     action: transfer ? "leases.move_unit" : "leases.move_out",

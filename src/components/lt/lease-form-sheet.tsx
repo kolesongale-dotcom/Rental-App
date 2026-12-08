@@ -79,6 +79,9 @@ export function LeaseFormSheet({
   };
 
   const joining = Boolean(unit?.hasActiveLease);
+  // A unit that also takes guest stays can't roll over (D-081): its lease must end.
+  const seasonal = unit?.kind === "both";
+  const rolls = !seasonal && v.continuesMonthToMonth;
   const seatsLeft = unit?.capacity != null ? unit.capacity - unit.occupied : null;
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -106,6 +109,7 @@ export function LeaseFormSheet({
             unitId,
             tenantIds,
             ...v,
+            continuesMonthToMonth: rolls,
             endDate: v.endDate || undefined,
             depositReceivedOn: v.depositReceivedOn || undefined,
             deposit: v.deposit || undefined,
@@ -183,10 +187,14 @@ export function LeaseFormSheet({
               </Field>
             </div>
             <label htmlFor="continuesMonthToMonth" className="flex items-start gap-3">
-              <Checkbox id="continuesMonthToMonth" checked={v.continuesMonthToMonth} onCheckedChange={(c) => set("continuesMonthToMonth", c === true)} className="mt-0.5" />
+              <Checkbox id="continuesMonthToMonth" checked={rolls} onCheckedChange={(c) => set("continuesMonthToMonth", c === true)} disabled={seasonal} className="mt-0.5" />
               <span className="space-y-0.5">
                 <span className="block text-sm font-medium">Continues month-to-month after this date</span>
-                <span className="block text-xs text-muted-foreground">Rent keeps being billed each period until someone moves out. Unchecked, the lease expires and billing stops.</span>
+                <span className="block text-xs text-muted-foreground">
+                  {seasonal
+                    ? "Not for a unit that also takes guest stays: the lease must end so its nights can be booked again."
+                    : "Rent keeps being billed each period until someone moves out. Unchecked, the lease expires and billing stops."}
+                </span>
               </span>
             </label>
             <div className="grid gap-3 sm:grid-cols-3">

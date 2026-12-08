@@ -2,6 +2,9 @@
 
 ## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Next: try it on Railway with the owner; multiple roles per user is deferred.
 
+### Units that are both leased and booked nightly (2026-12-08)
+- Migration `20261208150000_dual_mode_units`, `src/server/lt/lease-calendar.ts` (lease blocks), lease lifecycle hooks in `src/server/lt/leases.ts`, the unit-type query audit, calendar lease bars, the Seasons panel on the unit page. Checked: 13 tests in `tests/integration/dual-mode.test.ts`; with the lease blocks switched off, 8 of them fail.
+
 ### Lease end dates (2026-12-08)
 - Migration `20261208140000_lease_month_to_month`, `src/server/lt/invoice-engine.ts`, `src/server/lt/leases.ts`, lease forms and displays. Checked: 7 tests in `tests/integration/long-term.test.ts`; undoing either billing change makes the rolling-lease test fail. Existing tests that relied on "no end date" now use a far-off end date (2099-12-31), and the lease browser test fills the end date.
 

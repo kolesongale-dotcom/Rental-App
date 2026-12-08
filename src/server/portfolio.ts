@@ -9,6 +9,7 @@ import { parseDollars } from "@/lib/money";
 import type { Prisma, PropertyType, UnitKind, UnitStatus } from "@/generated/prisma/client";
 import { companyToday, slugify } from "./company";
 import { ValidationError } from "./errors";
+import { checkDualModeTerms, DUAL_MODE_TERMS, holdLeaseNights, rethrowOverlap } from "./lt/lease-calendar";
 import { paginate, tableParams } from "./table";
 
 /**
@@ -97,7 +98,7 @@ export async function propertyTable(ctx: StaffContext, raw: Record<string, strin
     where,
     include: {
       units: {
-        where: { deletedAt: null, kind: "long_term" },
+        where: { deletedAt: null, kind: { in: ["long_term", "both"] } },
         select: { status: true, leases: { where: { status: "active" }, select: { _count: { select: { tenants: true } } } } },
       },
     },
@@ -144,7 +145,7 @@ export async function getProperty(ctx: StaffContext, id: string) {
 export async function getPropertyWorkspace(ctx: StaffContext, id: string) {
   const property = await getProperty(ctx, id);
   const sdb = scopedDb(ctx);
-  const ltUnits = property.units.filter((u) => u.kind === "long_term");
+  const ltUnits = property.units.filter((u) => u.kind !== "short_term");
   const activeLeases = await sdb.lease.findMany({
     where: { propertyId: id, status: "active" },
     select: { unitId: true, _count: { select: { tenants: true } } },
@@ -245,7 +246,8 @@ export async function listUnits(ctx: StaffContext, opts: { propertyId?: string; 
 
 export const unitListParams = tableParams(["name", "floor", "status", "capacity", "size"] as const, "name");
 const unitStatuses = ["available", "occupied", "maintenance", "unavailable"] as const;
-const unitKinds = ["long_term", "short_term"] as const;
+const unitKinds = ["long_term", "short_term", "both"] as const;
+type Kind = (typeof unitKinds)[number];
 
 /** Records that tie a unit to its kind; a unit with any of them can't switch kinds (it would orphan them). */
 // Live listings only: archiving a listing sets its status, so an archived one no longer counts.
@@ -255,11 +257,16 @@ const kindRecordCount = {
 type KindCounts = { leases: number; rates: number; listings: number; reservations: number };
 const TO_SHORT_BLOCKED = "This unit has long-term records. Archive them before making it short-term.";
 const TO_LONG_BLOCKED = "This unit has short-term records. Archive its listing before making it long-term.";
-function kindChangeBlock(c: KindCounts, to: (typeof unitKinds)[number]) {
+/**
+ * Why the unit can't become `to`, or null. "Both" (D-081) keeps every record, so any unit can
+ * become it; leaving "Both" drops one side and follows the same rules as before.
+ */
+export function kindChangeBlock(c: KindCounts, to: Kind) {
   if (to === "short_term" && (c.leases > 0 || c.rates > 0)) return TO_SHORT_BLOCKED;
   if (to === "long_term" && (c.listings > 0 || c.reservations > 0)) return TO_LONG_BLOCKED;
   return null;
 }
+const kindChoices = (c: KindCounts, from: Kind) => unitKinds.filter((k) => k === from || kindChangeBlock(c, k) === null);
 
 const currentRate = (on: ISODate) =>
   ({
@@ -327,7 +334,9 @@ function toUnitView(u: UnitWithExtras) {
     name: u.name,
     kind: u.kind,
     /** False when the unit has records of its kind; the form then locks the kind field. */
-    canChangeKind: kindChangeBlock(u._count, u.kind === "long_term" ? "short_term" : "long_term") === null,
+    canChangeKind: kindChoices(u._count, u.kind).length > 1,
+    /** The types this unit may switch to (its own included). */
+    kindChoices: kindChoices(u._count, u.kind),
     floorLabel: u.floorLabel,
     status: u.status,
     archived: u.deletedAt !== null,
@@ -373,7 +382,34 @@ export async function getUnitWorkspace(ctx: StaffContext, propertyId: string, un
     include: { property: true, rates: currentRate(today), leases: activeLeaseInclude, _count: kindRecordCount },
   });
   if (!unit) throw new NotFoundError();
-  return { property: unit.property, unit: toUnitView(unit) };
+  return { property: unit.property, unit: toUnitView(unit), season: unit.kind === "both" ? await seasonBoundary(ctx, unit.id, today) : null };
+}
+
+/** For a unit that is both leased and booked nightly (D-081): the current or next lease, and the next guest stay. */
+async function seasonBoundary(ctx: StaffContext, unitId: string, today: ISODate) {
+  const sdb = scopedDb(ctx);
+  const upcoming = { unitId, status: "active" as const, endDate: { gt: toDb(today) } };
+  const [lease, stay] = await Promise.all([
+    sdb.calendarBlock.findFirst({
+      where: { ...upcoming, reason: "lease" },
+      orderBy: { startDate: "asc" },
+      select: { startDate: true, endDate: true, lease: { select: { id: true, reference: true, endDate: true, primaryTenant: { select: { firstName: true, lastName: true } } } } },
+    }),
+    sdb.calendarBlock.findFirst({
+      where: { ...upcoming, reason: "reservation", startDate: { gte: toDb(today) } },
+      orderBy: { startDate: "asc" },
+      select: { startDate: true, endDate: true, reservation: { select: { id: true, confirmationCode: true, guest: { select: { firstName: true, lastName: true } } } } },
+    }),
+  ]);
+  return {
+    today,
+    lease: lease?.lease
+      ? { id: lease.lease.id, reference: lease.lease.reference, tenant: `${lease.lease.primaryTenant.firstName} ${lease.lease.primaryTenant.lastName}`, startDate: fromDb(lease.startDate), lastDay: fromDb(lease.lease.endDate) ?? fromDb(lease.endDate) }
+      : null,
+    stay: stay?.reservation
+      ? { id: stay.reservation.id, code: stay.reservation.confirmationCode, guest: `${stay.reservation.guest.firstName} ${stay.reservation.guest.lastName}`, checkIn: fromDb(stay.startDate), checkOut: fromDb(stay.endDate) }
+      : null,
+  };
 }
 
 const optionalInt = (min: number, max: number, label: string) =>
@@ -424,7 +460,7 @@ export async function updateUnit(ctx: StaffContext, propertyId: string, unitId: 
   const sdb = scopedDb(ctx);
   const unit = await sdb.unit.findFirst({
     where: { id: unitId, propertyId, deletedAt: null },
-    include: { leases: { where: { status: "active" }, select: { id: true } }, _count: kindRecordCount },
+    include: { leases: { where: { status: "active" }, select: { id: true, startDate: true, endDate: true, continuesMonthToMonth: true, reference: true } }, _count: kindRecordCount },
   });
   if (!unit) throw new NotFoundError();
   // The "long_term" default is for creating; an edit that leaves kind out keeps the unit's kind.
@@ -441,8 +477,29 @@ export async function updateUnit(ctx: StaffContext, propertyId: string, unitId: 
   if (!hasLease && data.status === "occupied") {
     throw new ValidationError("Assign a tenant to mark this unit occupied.", "status");
   }
-  await sdb.unit.update({ where: { id: unitId }, data });
-  await audit({ action: "units.update", actorId: ctx.userId, companyId: ctx.companyId, targetType: "unit", targetId: unitId, propertyId, ip });
+  const becomesBoth = data.kind === "both" && unit.kind !== "both";
+  if (becomesBoth) {
+    // Its current lease must end and must hold its nights on the calendar from now on (D-081).
+    for (const l of unit.leases) {
+      try {
+        checkDualModeTerms("both", { startDate: fromDb(l.startDate), endDate: l.endDate ? fromDb(l.endDate) : null, continuesMonthToMonth: l.continuesMonthToMonth });
+      } catch {
+        throw new ValidationError(`Lease ${l.reference} has no fixed end date or continues month-to-month. ${DUAL_MODE_TERMS} Edit the lease first.`, "kind");
+      }
+    }
+  }
+  await sdb.$transaction(async (tx) => {
+    await tx.unit.update({ where: { id: unitId }, data });
+    if (becomesBoth) {
+      for (const l of unit.leases) {
+        await holdLeaseNights(tx as unknown as Prisma.TransactionClient, { id: l.id, companyId: ctx.companyId, propertyId, unitId, startDate: fromDb(l.startDate), endDate: fromDb(l.endDate)! }, ctx.userId, "kind");
+      }
+    } else if (unit.kind === "both" && data.kind !== "both") {
+      // No short-term side left to protect.
+      await tx.calendarBlock.updateMany({ where: { unitId, reason: "lease", status: "active" }, data: { status: "released", releasedAt: new Date(), releasedById: ctx.userId } });
+    }
+  }).catch(rethrowOverlap);
+  await audit({ action: "units.update", actorId: ctx.userId, companyId: ctx.companyId, targetType: "unit", targetId: unitId, propertyId, ip, ...(data.kind !== unit.kind ? { meta: { kind: { from: unit.kind, to: data.kind } } } : {}) });
 }
 
 /** Archive a unit (OpenKOS "Delete" = soft delete with Restore). Blocked while leased. */
@@ -470,7 +527,7 @@ export async function leasableUnits(ctx: StaffContext) {
   authorize(ctx, "units.view");
   const today = await companyToday(ctx.companyId);
   const rows = await scopedDb(ctx).unit.findMany({
-    where: { deletedAt: null, kind: "long_term", status: { in: ["available", "occupied"] }, property: { status: { not: "archived" } } },
+    where: { deletedAt: null, kind: { in: ["long_term", "both"] }, status: { in: ["available", "occupied"] }, property: { status: { not: "archived" } } },
     orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
     include: {
       property: { select: { id: true, name: true, city: true } },
@@ -485,6 +542,7 @@ export async function leasableUnits(ctx: StaffContext) {
     propertyName: u.property.name,
     propertyCity: u.property.city,
     capacity: u.capacity,
+    kind: u.kind,
     isWholeProperty: u.isWholeProperty,
     occupied: u.leases[0]?._count.tenants ?? 0,
     hasActiveLease: u.leases.length > 0,

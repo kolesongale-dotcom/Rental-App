@@ -14,7 +14,7 @@ import { Callout } from "./ui";
 import { NativeSelect, StField, TextInput } from "./form";
 
 /** A hold on the grid: a real button that opens its dates and note (not only on hover). Adapted from Openfront Rental (MIT). */
-export function HoldBar({ id, heading, dates, notes, canRelease, href, className, style, children }: { id: string; heading: string; dates: string; notes: string | null; canRelease: boolean; href?: string; className: string; style: CSSProperties; children: ReactNode }) {
+export function HoldBar({ id, heading, dates, notes, canRelease, href, linkLabel = "Open reservation", className, style, children }: { id: string; heading: string; dates: string; notes: string | null; canRelease: boolean; href?: string; linkLabel?: string; className: string; style: CSSProperties; children: ReactNode }) {
   const [confirm, setConfirm] = useState(false);
   const { submit, pending } = useSubmit(() => setConfirm(false));
   return (
@@ -31,7 +31,7 @@ export function HoldBar({ id, heading, dates, notes, canRelease, href, className
           {notes && <p className="mt-2 whitespace-pre-line">{notes}</p>}
           {href && (
             <Button asChild size="sm" variant="outline" className="mt-3">
-              <Link href={href}>Open reservation</Link>
+              <Link href={href}>{linkLabel}</Link>
             </Button>
           )}
           {canRelease && (

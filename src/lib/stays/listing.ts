@@ -51,7 +51,7 @@ export const LISTING_STATUS_LABELS = { draft: "Draft", published: "Published", p
 export const FEE_TYPE_LABELS = { cleaning: "Cleaning", pet: "Pet", extra_guest: "Extra guest", other: "Other" } as const;
 export const FEE_CALC_LABELS = { fixed: "Per stay", per_night: "Per night", per_guest: "Per guest (per pet for pet fees)", percentage: "Percent of nightly total" } as const;
 export const CANCELLATION_TYPE_LABELS = { flexible: "Flexible", moderate: "Moderate", strict: "Strict", custom: "Custom" } as const;
-export const BLOCK_REASON_LABELS = { reservation: "Reservation", quote_hold: "Checkout hold", owner_block: "Owner hold", preparation: "Preparation", maintenance: "Maintenance" } as const;
+export const BLOCK_REASON_LABELS = { reservation: "Reservation", quote_hold: "Checkout hold", owner_block: "Owner hold", preparation: "Preparation", maintenance: "Maintenance", lease: "Lease" } as const;
 
 /** "2 nights min · 14 max" style text. */
 export function stayLengthText(min: number, max: number | null) {

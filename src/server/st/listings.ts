@@ -76,7 +76,7 @@ export async function createListing(ctx: StaffContext, input: ListingInput, ip?:
   const unit = await scopedDb(ctx).unit.findFirst({ where: { id: d.unitId, deletedAt: null }, select: { id: true, propertyId: true, kind: true } });
   if (!unit) throw new ValidationError("Choose a unit.", "unitId");
   authorize(ctx, "listings.manage", { propertyId: unit.propertyId });
-  if (unit.kind !== "short_term") throw new ValidationError("Only short-term units can have a listing.", "unitId");
+  if (unit.kind === "long_term") throw new ValidationError("Only short-term units (or ones that are both) can have a listing.", "unitId");
   await checkPolicy(ctx, d.cancellationPolicyId);
   const { baseNightly, securityDeposit, slug, ...rest } = d;
   try {
@@ -180,7 +180,7 @@ export async function listingTable(ctx: StaffContext, sp: Record<string, string 
     v === "all" ? r.status !== "archived" : v === "attention" ? r.status !== "archived" && !r.ready : v === "published" ? r.status === "published" : r.status === "draft" || r.status === "paused" || r.status === "archived";
   const q = p.q.toLowerCase();
   const matching = rows.filter((r) => inView(r, p.view) && (!q || `${r.title} ${r.property.name} ${r.unit.name}`.toLowerCase().includes(q)));
-  const units = await scopedDb(ctx).unit.count({ where: { kind: "short_term", deletedAt: null, ...(propertyId ? { propertyId } : {}) } });
+  const units = await scopedDb(ctx).unit.count({ where: { kind: { in: ["short_term", "both"] }, deletedAt: null, ...(propertyId ? { propertyId } : {}) } });
   return {
     ...p,
     page: pageSlice(matching, p.page),
@@ -248,7 +248,7 @@ export type ListingDetail = Awaited<ReturnType<typeof getListing>>;
 export async function listingFormDeps(ctx: StaffContext) {
   const [units, policies] = await Promise.all([
     scopedDb(ctx).unit.findMany({
-      where: { kind: "short_term", deletedAt: null },
+      where: { kind: { in: ["short_term", "both"] }, deletedAt: null },
       select: { id: true, name: true, capacity: true, property: { select: { id: true, name: true } }, listings: { where: { deletedAt: null, status: { not: "archived" } }, select: { id: true } } },
       orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
     }),

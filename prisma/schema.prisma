@@ -303,6 +303,8 @@ model Property {
 enum UnitKind {
   long_term
   short_term
+  /// Seasonal (D-081): leased part of the year and booked nightly the rest. Its leases hold calendar nights.
+  both
 }
 
 enum UnitStatus {
@@ -460,6 +462,7 @@ model Lease {
   reminders         ReminderLog[]
   tickets           MaintenanceTicket[]
   documents         Document[]
+  calendarBlocks    CalendarBlock[]
   depositSettlement DepositSettlement?
 
   @@unique([companyId, reference])
@@ -1298,6 +1301,8 @@ enum BlockReason {
   owner_block
   preparation
   maintenance
+  /// A lease on a unit that also takes short stays (D-081).
+  lease
 }
 
 enum BlockSource {
@@ -1330,6 +1335,9 @@ model CalendarBlock {
   status        BlockStatus  @default(active)
   reservationId String?
   reservation   Reservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  /// Set when reason = lease (D-081).
+  leaseId       String?
+  lease         Lease?       @relation(fields: [leaseId], references: [id], onDelete: Restrict)
   notes         String?
   createdById   String?
   releasedAt    DateTime?
@@ -1339,6 +1347,7 @@ model CalendarBlock {
 
   @@index([companyId, unitId, startDate])
   @@index([propertyId])
+  @@index([leaseId])
 }
 
 // ───────────────────────── Short-term: guests, quotes, reservations (Phase 3, slice 2) ─────────────────────────

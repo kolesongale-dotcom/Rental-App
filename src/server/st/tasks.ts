@@ -142,7 +142,7 @@ export async function getTask(ctx: StaffContext, id: string) {
 export async function taskFormDeps(ctx: StaffContext) {
   authorize(ctx, "tasks.manage");
   const units = await scopedDb(ctx).unit.findMany({
-    where: { kind: "short_term", deletedAt: null, property: { deletedAt: null } },
+    where: { kind: { in: ["short_term", "both"] }, deletedAt: null, property: { deletedAt: null } },
     select: { id: true, name: true, propertyId: true, property: { select: { name: true } } },
     orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
   });
@@ -174,7 +174,7 @@ async function checkAssignee(ctx: StaffContext, propertyId: string, assigneeId: 
 
 export async function createTask(ctx: StaffContext, input: z.input<typeof taskInput>, ip?: string) {
   const d = taskInput.parse(input);
-  const u = await scopedDb(ctx).unit.findFirst({ where: { id: d.unitId, kind: "short_term", deletedAt: null }, select: { id: true, propertyId: true } });
+  const u = await scopedDb(ctx).unit.findFirst({ where: { id: d.unitId, kind: { in: ["short_term", "both"] }, deletedAt: null }, select: { id: true, propertyId: true } });
   if (!u) throw new ValidationError("Choose a short-term unit.", "unitId");
   authorize(ctx, "tasks.manage", { propertyId: u.propertyId });
   await checkAssignee(ctx, u.propertyId, d.assigneeId);

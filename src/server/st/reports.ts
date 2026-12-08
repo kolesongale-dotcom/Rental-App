@@ -44,7 +44,7 @@ export async function stReport(ctx: StaffContext, raw: Record<string, string>) {
 
   const [units, blocks, stays, payments, tasks] = await Promise.all([
     sdb.unit.findMany({
-      where: { ...prop, kind: "short_term", deletedAt: null, listings: { some: { status: { not: "archived" } } } },
+      where: { ...prop, kind: { in: ["short_term", "both"] }, deletedAt: null, listings: { some: { status: { not: "archived" } } } },
       select: { id: true, name: true, propertyId: true, property: { select: { name: true } }, listings: { where: { status: { not: "archived" } }, select: { createdAt: true, publishedAt: true } } },
       orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
     }),
@@ -120,7 +120,7 @@ export async function stReport(ctx: StaffContext, raw: Record<string, string>) {
 
   // Properties with short-term units, for the property buttons (not filtered by the pick).
   const properties = await sdb.property.findMany({
-    where: { deletedAt: null, status: { not: "archived" }, units: { some: { kind: "short_term", deletedAt: null } } },
+    where: { deletedAt: null, status: { not: "archived" }, units: { some: { kind: { in: ["short_term", "both"] }, deletedAt: null } } },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });

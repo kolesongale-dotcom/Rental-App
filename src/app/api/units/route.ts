@@ -5,7 +5,7 @@ import { listUnits } from "@/server/portfolio";
 
 const query = z.object({
   propertyId: z.string().max(50).optional(),
-  kind: z.enum(["long_term", "short_term"]).optional(),
+  kind: z.enum(["long_term", "short_term", "both"]).optional(),
 });
 
 /** GET /api/units?propertyId=&kind=: only units in the caller's properties. */

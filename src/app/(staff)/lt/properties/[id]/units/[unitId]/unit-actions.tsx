@@ -12,6 +12,7 @@ import { centsToInput } from "@/lib/money";
 import type { LeasableUnit, UnitView } from "@/server/portfolio";
 import type { AssignableTenant } from "@/server/lt/tenants";
 import { setUnitRateAction } from "../../../../actions";
+import { takesLeases } from "@/components/lt/lease-format";
 
 // Adapted from OpenKOS (Apache-2.0): unit rates (asking rent with history).
 function RateSheet({ propertyId, unit, today, open, onOpenChange }: { propertyId: string; unit: UnitView; today: string; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -100,7 +101,7 @@ export function UnitActions({
           <UserPlus className="size-4" /> {unit.activeLease ? "Add Co-tenant" : "Assign Tenant"}
         </Button>
       )}
-      {can.update && unit.kind === "long_term" && (
+      {can.update && takesLeases(unit.kind) && (
         <Button variant="outline" onClick={() => setOpen("rate")}>
           <DollarSign className="size-4" /> Asking Rent
         </Button>
