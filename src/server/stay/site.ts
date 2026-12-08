@@ -157,7 +157,7 @@ export async function getCheckout(token: string) {
   if (!/^[\w-]{20,100}$/.test(token)) return null;
   const q = await db.quote.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { listing: { select: { title: true, slug: true, subtitle: true, houseRules: true, checkInTime: true, checkOutTime: true, bookingMode: true, paymentDueHours: true, cancellationPolicyId: true, ratePlans: { select: { id: true, name: true, status: true, isDefault: true, baseNightlyCents: true, minStay: true, maxStay: true, weeklyDiscountBps: true, monthlyDiscountBps: true, cancellationPolicyId: true } }, baseNightlyCents: true, minStay: true, maxStay: true, property: { select: { city: true, state: true } } } } },
+    include: { listing: { select: { title: true, slug: true, subtitle: true, houseRules: true, checkInTime: true, checkOutTime: true, bookingMode: true, paymentDueHours: true, releaseUnpaidDays: true, cancellationPolicyId: true, ratePlans: { select: { id: true, name: true, status: true, isDefault: true, baseNightlyCents: true, minStay: true, maxStay: true, weeklyDiscountBps: true, monthlyDiscountBps: true, cancellationPolicyId: true } }, baseNightlyCents: true, minStay: true, maxStay: true, property: { select: { city: true, state: true } } } } },
   });
   if (!q) return null;
   const l = q.listing;
@@ -173,7 +173,7 @@ export async function getCheckout(token: string) {
     children: q.children,
     pets: q.pets,
     price: q.snapshot as unknown as PriceQuote,
-    listing: { title: l.title, slug: l.slug, subtitle: l.subtitle, place: `${l.property.city}, ${l.property.state}`, houseRules: l.houseRules, checkInTime: l.checkInTime, checkOutTime: l.checkOutTime, instant: l.bookingMode === "instant", paymentDueHours: l.paymentDueHours },
+    listing: { title: l.title, slug: l.slug, subtitle: l.subtitle, place: `${l.property.city}, ${l.property.state}`, houseRules: l.houseRules, checkInTime: l.checkInTime, checkOutTime: l.checkOutTime, instant: l.bookingMode === "instant", paymentDueHours: l.paymentDueHours, releaseUnpaidDays: l.releaseUnpaidDays },
     policy,
   };
 }

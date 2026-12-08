@@ -52,7 +52,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ token
               <div className="flex justify-between gap-3"><dt className="text-[var(--stay-muted)]">Guests</dt><dd className="text-right">{guestsText(c.adults, c.children, c.pets)}</dd></div>
             </dl>
             <PriceLines quote={c.price} className="mt-4 border-[var(--stay-line)] bg-[var(--stay-surface)]" />
-            <p className="mt-3 text-xs text-[var(--stay-muted)]">Payment is due within {l.paymentDueHours} hours of {l.instant ? "booking" : "the host accepting"}, by the payment link you&apos;ll get.</p>
+            <p className="mt-3 text-xs text-[var(--stay-muted)]">Payment is due within {l.paymentDueHours} hours of {l.instant ? "booking" : "the host accepting"}, by the payment link you&apos;ll get.{l.releaseUnpaidDays ? ` If nothing is paid within ${l.releaseUnpaidDays} ${l.releaseUnpaidDays === 1 ? "day" : "days"} after that, the booking is cancelled and the dates are released.` : ""}</p>
           </section>
           {(c.policy || l.houseRules.length > 0) && (
             <section className="stay-card p-5 text-sm" aria-labelledby="terms">

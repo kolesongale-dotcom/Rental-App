@@ -11,7 +11,7 @@ import { allowedOps, attentionReasons, type ReservationOp, type ReservationStatu
 import type { Prisma } from "@/generated/prisma/client";
 import { companyToday, nextNumber } from "../company";
 import { ValidationError } from "../errors";
-import { guestInput, loadPricedListing, priceStay, reserveForOperator, sendStatusEmail, stayInput, tripUrl, type StayInput } from "./booking";
+import { guestInput, loadPricedListing, paymentTerms, priceStay, reserveForOperator, sendStatusEmail, stayInput, tripUrl, type StayInput } from "./booking";
 import { NightsTakenError } from "./calendar";
 import { onStayClosed, onStayConfirmed } from "./stay-ops";
 import { openTasks } from "./tasks";
@@ -143,6 +143,7 @@ export async function getReservation(ctx: StaffContext, id: string) {
     taxCents: r.taxCents,
     depositCents: r.depositCents,
     paymentLinkUrl: r.paymentLinkUrl,
+    releaseUnpaidAt: r.releaseUnpaidAt,
     policy,
     guestNotes: r.guestNotes,
     internalNotes: r.internalNotes,
@@ -252,8 +253,9 @@ export async function changeReservation(ctx: StaffContext, id: string, input: z.
   if (!allowedOps({ status, checkIn: fromDb(r.checkIn), checkOut: fromDb(r.checkOut) }, today).includes(d.op as ReservationOp)) throw new ValidationError("That can't be done to this reservation now. Reload the page.");
   if (d.op === "cancel" && !d.reason) throw new ValidationError("Say why it's cancelled (the guest sees this).", "reason");
   const now = new Date();
+  const terms = d.op === "approve" ? paymentTerms(await db.listing.findFirstOrThrow({ where: { reservations: { some: { id } } }, select: { paymentDueHours: true, releaseUnpaidDays: true } }), now) : null;
   const data: Prisma.ReservationUpdateInput = {
-    approve: { status: "confirmed" as const, decidedAt: now, decidedById: ctx.userId },
+    approve: { status: "confirmed" as const, decidedAt: now, decidedById: ctx.userId, ...terms },
     decline: { status: "declined" as const, decidedAt: now, decidedById: ctx.userId, cancelReason: d.reason },
     check_in: { status: "in_stay" as const, checkedInAt: now },
     check_out: { status: "completed" as const, checkedOutAt: now },

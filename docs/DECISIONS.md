@@ -346,3 +346,11 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - **No backdating**: rent that was already late when the rule was turned on (or when a lease got its own rule) is never charged.
 - **Notice**: an email to everyone on the lease with an address (primary and co-tenants), sent automatically as agreed in D-071; it says it was automatic and invites the tenant to get in touch. Logged once per tenant per invoice.
 - **Waive**: *Waive Late Fee* on the invoice adds a credit for the fee ("Late fee waived"); the fee line stays on record. Once per invoice.
+
+## The owner's requests, 3: unpaid short-term holds (2026-12-08)
+
+**D-074 · An unpaid stay loses its hold (replaces "never auto-cancels" in D-022).**
+- Each listing has *Release unpaid stays after* (days after payment is due; default 2, 1 to 30, blank = off and staff decide).
+- The release time is fixed on the stay when it's booked, or when a request is accepted (acceptance also restarts the payment clock, as the checkout page already promised). Stays booked before this change have none and are never released automatically.
+- The 15-minute stays job cancels a confirmed stay with **nothing** paid once its release time passes: reason "No payment was received by the payment deadline…", nights reopened, unsigned agreement voided, expected deposit and turnover clean cancelled, guest emailed. No fee. A stay with any payment recorded is left to staff.
+- Guests are told up front: on the checkout page, in the booking/acceptance email and in the payment reminder. Staff see the release time on the reservation.

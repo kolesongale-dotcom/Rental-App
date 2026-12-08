@@ -16,7 +16,7 @@ import { companyToday } from "../company";
 import { ValidationError } from "../errors";
 import { usPhone } from "../lt/tenants";
 import { holdNights } from "./calendar";
-import { onStayConfirmed, sweepStayOps } from "./stay-ops";
+import { onStayClosed, onStayConfirmed, sweepStayOps } from "./stay-ops";
 import { optText, wholeNumber } from "./common";
 
 /**
@@ -48,6 +48,12 @@ const pricingInclude = {
 } as const satisfies Prisma.ListingInclude;
 
 export type PricedListing = Prisma.ListingGetPayload<{ include: typeof pricingInclude }>;
+
+/** When payment is due, and when an unpaid stay loses its hold (D-074). Requests get fresh terms when accepted. */
+export function paymentTerms(l: { paymentDueHours: number; releaseUnpaidDays: number | null }, from: Date) {
+  const paymentDueAt = new Date(from.getTime() + l.paymentDueHours * 3_600_000);
+  return { paymentDueAt, releaseUnpaidAt: l.releaseUnpaidDays ? new Date(paymentDueAt.getTime() + l.releaseUnpaidDays * 86_400_000) : null };
+}
 
 export async function loadPricedListing(client: Client, where: Prisma.ListingWhereInput): Promise<PricedListing | null> {
   return client.listing.findFirst({ where: { ...where, deletedAt: null }, include: pricingInclude });
@@ -259,7 +265,7 @@ async function writeReservation(
       totalCents: q.totalCents,
       depositCents: q.depositCents,
       paymentLinkUrl: l.paymentLinkUrl,
-      paymentDueAt: new Date(now.getTime() + l.paymentDueHours * 3_600_000),
+      ...paymentTerms(l, now),
       cancellationPolicyId: policy?.id ?? null,
       bookingSnapshot: {
         listing: { id: l.id, title: l.title, slug: l.slug, checkInTime: l.checkInTime, checkOutTime: l.checkOutTime, houseRules: l.houseRules },
@@ -394,12 +400,18 @@ async function emailContext(reservationId: string) {
 const dueText = (d: Date | null, tz = "America/New_York") =>
   d ? d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : null;
 
+/** "If nothing is paid by …, the booking is cancelled and the dates reopen." */
+function releaseLine(at: Date | null) {
+  const when = dueText(at);
+  return when ? [`If no payment is received by ${when}, the booking will be cancelled and the dates released.`] : [];
+}
+
 export async function sendBookingEmail(reservationId: string) {
   const { r, site, sign, details } = await emailContext(reservationId);
   const confirmed = r.status === "confirmed";
   const due = dueText(r.paymentDueAt);
   const lines = confirmed
-    ? [`Your stay at ${r.listing.title} is booked. Thank you!`, `Please pay ${formatCents(r.totalCents)}${due ? ` by ${due}` : ""}.${r.paymentLinkUrl ? " Use the button below." : " We'll be in touch about how to pay."}`, "Please read and sign your rental agreement on your trip page before you arrive."]
+    ? [`Your stay at ${r.listing.title} is booked. Thank you!`, `Please pay ${formatCents(r.totalCents)}${due ? ` by ${due}` : ""}.${r.paymentLinkUrl ? " Use the button below." : " We'll be in touch about how to pay."}`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."]
     : [`We got your request to stay at ${r.listing.title}. The host will reply soon; you'll get an email either way.`, "You don't need to pay anything until your request is accepted."];
   return sendMail(
     stayEmail({
@@ -421,10 +433,10 @@ export async function sendStatusEmail(reservationId: string, kind: "approved" | 
   const due = dueText(r.paymentDueAt);
   const owed = formatCents(r.totalCents - r.paidCents);
   const copy = {
-    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted.`, `Please pay ${owed}${due ? ` by ${due}` : ""}.`, "Please read and sign your rental agreement on your trip page before you arrive."], pay: true },
+    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted.`, `Please pay ${owed}${due ? ` by ${due}` : ""}.`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."], pay: true },
     declined: { subject: `Request not accepted: ${r.listing.title}`, lines: [`Sorry, the host couldn't accept your request for these dates. You haven't been charged.`], pay: false },
     cancelled: { subject: `Cancelled: ${r.listing.title}`, lines: [`Your reservation ${r.confirmationCode} was cancelled.${r.cancelReason ? ` Reason: ${r.cancelReason}` : ""}`, "If you paid anything, the host will contact you about a refund under the cancellation policy."], pay: false },
-    payment_reminder: { subject: `Payment reminder: ${r.listing.title}`, lines: [`We haven't recorded your payment yet. ${owed} is still due${due ? ` (it was due ${due})` : ""}.`, "If you've already paid, thank you, and please ignore this message."], pay: true },
+    payment_reminder: { subject: `Payment reminder: ${r.listing.title}`, lines: [`We haven't recorded your payment yet. ${owed} is still due${due ? ` (it was due ${due})` : ""}.`, ...(r.paidCents === 0 ? releaseLine(r.releaseUnpaidAt) : []), "If you've already paid, thank you, and please ignore this message."], pay: true },
     host_message: { subject: `New message about your stay at ${r.listing.title}`, lines: ["The host sent you a message. Open your trip page to read and reply."], pay: false },
   }[kind];
   return sendMail(
@@ -458,6 +470,40 @@ export async function runStayJobs(now = new Date()) {
     if (claimed.count !== 1) continue;
     if (await sendStatusEmail(r.id, "payment_reminder").catch(() => false)) reminders++;
   }
-  return { quotesExpired: expired.count, paymentReminders: reminders, ...(await sweepStayOps()) };
+  return { quotesExpired: expired.count, paymentReminders: reminders, holdsReleased: await releaseUnpaidStays(now), ...(await sweepStayOps()) };
 }
 
+
+export const RELEASE_REASON = "No payment was received by the payment deadline, so the hold on these dates was released.";
+
+/**
+ * D-074: a confirmed stay with nothing paid by its release time is cancelled and its nights reopen.
+ * A stay with any payment is left for staff. The release time was fixed at booking (or acceptance).
+ */
+export async function releaseUnpaidStays(now = new Date()) {
+  const due = await db.reservation.findMany({
+    where: { status: "confirmed", paidCents: 0, releaseUnpaidAt: { lte: now } },
+    select: { id: true, companyId: true, propertyId: true, confirmationCode: true },
+    take: 200,
+  });
+  let released = 0;
+  for (const r of due) {
+    const done = await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Reservation" WHERE id = ${r.id} FOR UPDATE`;
+      // Re-check under the lock: a payment recorded a moment ago keeps the stay.
+      const moved = await tx.reservation.updateMany({
+        where: { id: r.id, status: "confirmed", paidCents: 0, releaseUnpaidAt: { lte: now } },
+        data: { status: "cancelled", cancelledAt: now, cancelReason: RELEASE_REASON },
+      });
+      if (moved.count !== 1) return false;
+      await tx.calendarBlock.updateMany({ where: { reservationId: r.id, status: "active" }, data: { status: "released", releasedAt: now } });
+      await onStayClosed(tx, r.id, "cancelled", null);
+      await audit({ action: "reservation.release_unpaid", companyId: r.companyId, targetType: "Reservation", targetId: r.id, propertyId: r.propertyId, meta: { code: r.confirmationCode } }, tx);
+      return true;
+    });
+    if (!done) continue;
+    released++;
+    await sendStatusEmail(r.id, "cancelled").catch(() => undefined);
+  }
+  return released;
+}

@@ -30,6 +30,7 @@ export type ListingFormValues = {
   amenities: string;
   paymentLinkUrl: string;
   paymentDueHours: string;
+  releaseUnpaidDays: string;
   cancellationPolicyId: string;
 };
 
@@ -52,6 +53,7 @@ export const EMPTY_LISTING: ListingFormValues = {
   amenities: "Wi-Fi\nKitchen\nFree parking",
   paymentLinkUrl: "",
   paymentDueHours: "48",
+  releaseUnpaidDays: "2",
   cancellationPolicyId: "",
 };
 
@@ -168,6 +170,9 @@ export function ListingForm({
           </StField>
           <StField id="paymentDueHours" label="Pay within" error={errors.paymentDueHours} hint="Hours after booking." className="sm:col-span-2">
             <TextInput id="paymentDueHours" type="number" min={1} max={720} inputMode="numeric" value={v.paymentDueHours} onChange={set("paymentDueHours")} invalid={!!errors.paymentDueHours} />
+          </StField>
+          <StField id="releaseUnpaidDays" label="Release unpaid stays after" optional error={errors.releaseUnpaidDays} hint="Days after payment is due. If nothing is paid by then, the stay is cancelled and the dates reopen. Leave blank to decide yourself." className="sm:col-span-6">
+            <TextInput id="releaseUnpaidDays" type="number" min={1} max={30} inputMode="numeric" value={v.releaseUnpaidDays} onChange={set("releaseUnpaidDays")} invalid={!!errors.releaseUnpaidDays} className="max-w-32" />
           </StField>
         </div>
       </Section>

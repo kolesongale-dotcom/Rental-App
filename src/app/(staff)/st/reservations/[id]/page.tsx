@@ -65,7 +65,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             { label: "Stay", value: plural(r.nights, "night"), hint: `${formatISODate(r.checkIn)} – ${formatISODate(r.checkOut)}`, icon: CalendarDays },
             { label: "Guests", value: r.adults + r.children, hint: guestCountText(r), icon: UserRound },
             { label: "Total", value: formatCents(r.totalCents), hint: r.depositCents ? `+ ${formatCents(r.depositCents)} deposit` : "no deposit", icon: Receipt },
-            { label: "Still owed", value: formatCents(r.balanceCents), hint: r.paymentDueAt && r.balanceCents > 0 ? `due ${when(r.paymentDueAt)}` : PAYMENT_STATE_LABELS[r.paymentState], tone: r.balanceCents > 0 && !closed ? "warning" : "success", icon: CircleDollarSign },
+            { label: "Still owed", value: formatCents(r.balanceCents), hint: r.paymentDueAt && r.balanceCents > 0 ? `due ${when(r.paymentDueAt)}${r.releaseUnpaidAt && r.paidCents === 0 && r.status === "confirmed" ? `; released ${when(r.releaseUnpaidAt)} if unpaid` : ""}` : PAYMENT_STATE_LABELS[r.paymentState], tone: r.balanceCents > 0 && !closed ? "warning" : "success", icon: CircleDollarSign },
           ]}
         />
         <DetailGrid

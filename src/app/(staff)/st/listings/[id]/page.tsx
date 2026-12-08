@@ -102,7 +102,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
                     { label: "Advance notice", value: plural(r.advanceNoticeHours, "hour") },
                     { label: "Booking window", value: plural(r.bookingWindowDays, "day") },
                     { label: "Security deposit", value: r.securityDepositCents ? formatCents(r.securityDepositCents) : "None" },
-                    { label: "Payment", value: r.paymentLinkUrl ? `Due within ${plural(r.paymentDueHours, "hour")}` : <span className={toneText.warning}>No payment link</span>, hint: r.paymentLinkUrl ? <span className="break-all">{r.paymentLinkUrl}</span> : undefined },
+                    { label: "Payment", value: r.paymentLinkUrl ? `Due within ${plural(r.paymentDueHours, "hour")}${r.releaseUnpaidDays ? `; released ${plural(r.releaseUnpaidDays, "day")} later if unpaid` : ""}` : <span className={toneText.warning}>No payment link</span>, hint: r.paymentLinkUrl ? <span className="break-all">{r.paymentLinkUrl}</span> : undefined },
                     { label: "Cancellation", value: l.policy?.name ?? <span className={toneText.warning}>Not set</span> },
                   ]}
                 />

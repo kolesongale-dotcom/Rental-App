@@ -42,6 +42,7 @@ export const listingInput = z
     amenities: lines(60, 80),
     paymentLinkUrl: paymentLink,
     paymentDueHours: wholeNumber(1, 720, "the payment due time"),
+    releaseUnpaidDays: optWholeNumber(1, 30, "the days before an unpaid stay is released"),
     cancellationPolicyId: optText(50),
   })
   .strict()
@@ -228,6 +229,7 @@ export async function getListing(ctx: StaffContext, id: string) {
       amenities: l.amenities,
       paymentLinkUrl: l.paymentLinkUrl,
       paymentDueHours: l.paymentDueHours,
+      releaseUnpaidDays: l.releaseUnpaidDays,
       cancellationPolicyId: l.cancellationPolicyId,
       publishedAt: l.publishedAt?.toISOString() ?? null,
     },

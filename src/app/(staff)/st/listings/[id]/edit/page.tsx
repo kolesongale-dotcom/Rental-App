@@ -56,6 +56,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ id
               amenities: r.amenities.join("\n"),
               paymentLinkUrl: r.paymentLinkUrl ?? "",
               paymentDueHours: String(r.paymentDueHours),
+              releaseUnpaidDays: r.releaseUnpaidDays == null ? "" : String(r.releaseUnpaidDays),
               cancellationPolicyId: r.cancellationPolicyId ?? "",
             }}
           />

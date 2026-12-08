@@ -1120,6 +1120,8 @@ model Listing {
   amenities            String[]            @default([])
   paymentLinkUrl       String?
   paymentDueHours      Int                 @default(48)
+  /// Unpaid stays lose their hold this many days after the payment due time (D-074); null = never (staff decide).
+  releaseUnpaidDays    Int?                @default(2)
   cancellationPolicyId String?
   cancellationPolicy   CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id], onDelete: SetNull)
   isSample             Boolean             @default(false)
@@ -1431,6 +1433,8 @@ model Reservation {
   paymentState         StayPaymentState  @default(unpaid)
   paymentLinkUrl       String?
   paymentDueAt         DateTime?
+  /// Frozen at booking (D-074): if nothing is paid by then, the stay is cancelled and the nights reopen.
+  releaseUnpaidAt      DateTime?
   cancellationPolicyId String?
   bookingSnapshot      Json
   tripTokenHash        String            @unique

@@ -1,6 +1,10 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073). Next: unpaid short-term holds, co-tenants, staff emails, email setup, Railway.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074). Next: co-tenants, staff emails, email setup, Railway.
+
+### Unpaid short-term holds (2026-12-08)
+- `releaseUnpaidStays` in `src/server/st/booking.ts` (run by the `stays` job), listing setting, migration `20261208110000_release_unpaid_stays`. See D-074.
+- Checked: 4 integration tests (`tests/integration/release-unpaid.test.ts`).
 
 ### Late fees (2026-12-08)
 - `src/server/lt/late-fees.ts`, job `lateFees` (hourly in `docker/scheduler.mjs`), migration `20261208100000_late_fees`; settings on Payments, per lease on the lease overview, Waive on the invoice. See D-073.
