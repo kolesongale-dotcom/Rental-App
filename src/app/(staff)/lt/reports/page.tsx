@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowDownToLine, Banknote, Scale, Wallet } from "lucide-react";
+import { ArrowDownToLine, Banknote, FileSpreadsheet, Scale, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/permissions/authorize";
@@ -57,11 +57,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="workspace-enter flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <Heading title="Income and Expenses" description={`${formatISODate(r.range.from)} to ${formatISODate(r.range.to)} · cash received and money spent`} />
-          <Button asChild variant="outline">
-            <a href={`/api/reports/income-expenses?${qs({})}`}>
-              <ArrowDownToLine className="size-4" /> Download CSV
-            </a>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <a href={`/api/reports/income-expenses?${qs({})}`}>
+                <ArrowDownToLine className="size-4" /> Download CSV
+              </a>
+            </Button>
+            <Button asChild variant="outline">
+              <a href={`/api/reports/income-statement?year=${r.range.from.slice(0, 4)}${r.propertyId ? `&property=${r.propertyId}` : ""}`}>
+                <FileSpreadsheet className="size-4" /> Income Statement
+              </a>
+            </Button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

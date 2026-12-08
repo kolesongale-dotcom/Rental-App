@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowDownToLine, BedDouble, Banknote, Gauge, TrendingUp } from "lucide-react";
+import { ArrowDownToLine, BedDouble, Banknote, FileSpreadsheet, Gauge, TrendingUp } from "lucide-react";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/permissions/authorize";
 import { formatISODate, formatMonthYear } from "@/lib/dates";
@@ -45,9 +45,14 @@ export default async function StReportsPage({ searchParams }: { searchParams: Pr
         title="Reports"
         description={`${formatISODate(r.range.from)} to ${formatISODate(r.range.to)} · nights, rates and revenue for your short-term units`}
         actions={
-          <Button asChild size="sm" variant="outline">
-            <a href={`/api/reports/short-term?${qs({})}`}><ArrowDownToLine aria-hidden /> Download CSV</a>
-          </Button>
+          <>
+            <Button asChild size="sm" variant="outline">
+              <a href={`/api/reports/short-term?${qs({})}`}><ArrowDownToLine aria-hidden /> Download CSV</a>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <a href={`/api/reports/income-statement?year=${r.range.from.slice(0, 4)}${r.propertyId ? `&property=${r.propertyId}` : ""}`}><FileSpreadsheet aria-hidden /> Income statement</a>
+            </Button>
+          </>
         }
       />
       <PageBody>

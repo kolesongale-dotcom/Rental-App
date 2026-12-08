@@ -1,6 +1,10 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked. Next: the owner's requests of 2026-12-08 (D-068). Open: the owner's report template arrived empty.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the 12-month income statement export (D-070). Next: the owner's requests of 2026-12-08 (D-068), email per D-071 once the owner agrees.
+
+### Income statement export (2026-12-08)
+- `/api/reports/income-statement?year=&property=`, buttons on both Reports pages. `src/server/reports/income-statement.ts`. See D-070.
+- Tests: `tests/integration/income-statement.test.ts` (3: rent vs late fee split, stay split with taxes out of income, manager isolation and staff refused, workbook layout and totals). Downloaded from the dev server as owner, manager and staff (refused); all 127 formulas recomputed independently and matched their stored values. `npm test`: 231 passed.
 
 ### Phase 3, slice 4: Today and reports (2026-12-08)
 - Today (`/st`) replaces the Phase 1 placeholder; Reports (`/st/reports`) with CSV (`/api/reports/short-term`); nav entry. See D-069. (`src/server/st/dashboard.ts`, `reports.ts`.)

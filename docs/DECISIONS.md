@@ -310,3 +310,20 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
   - *Room revenue*: lodging after discounts, before fees and taxes, spread evenly over the stay's nights, so a stay across two months counts in both.
   - *Occupancy* = sold ÷ for sale; *average nightly rate* (ADR) = room revenue ÷ nights sold; *revenue per available night* (RevPAR) = room revenue ÷ nights for sale. *Received* = stay payments by the day received.
   - By month, by unit, task health (due, done and on time, open, overdue, cancelled) and a CSV download. The owner's 12-month income statement export comes with the owner's template (D-068).
+
+**D-070 · The 12-month income statement, in the owner's workbook layout.**
+- Long-Term → Reports and Short-Term → Reports both have **Income Statement**: an Excel file for the calendar year of the chosen period (and the chosen property, if any). Same layout as the owner's template: title block, Account / Account Name, 12 month columns marked *Actual* (months already ended) or *Open*, Total and % of Revenue, subtotals, the shaded Net Income line; Arial 9, whole-dollar format; live Excel formulas (SUM, SUBTOTAL, % of revenue) with their values stored too.
+- **Cash basis**, by the day money was received:
+  - 4100 Long-Term Rent, 4200 Late Fees, 4300 Other Tenant Charges: confirmed tenant payments, split by what the paid invoice was for (rent lines; late-fee lines and charges whose reason mentions "late"; everything else). Money not yet applied to an invoice counts as rent.
+  - 4400 Short-Term Rentals: stay payments split in proportion to the stay's lodging (4400-0100) and guest fees (4400-0200). Lodging taxes collected are left out of income and shown as a memo line under Net Income.
+  - 4600 Kept Security Deposits: amounts kept when a deposit is settled (both modules).
+  - Operating expenses: one line per expense category, from expenses recorded in the app. **Expense tracking is optional** (owner, 2026-12-08: expenses will probably be kept elsewhere); with no categories the section shows one zero line.
+  - The template's Cost of Goods Sold and Gross Profit rows are left out: a rental business has no cost of goods here. Other Income (8100) is kept with zeros.
+- Sections follow permissions: long-term lines need long-term reports and payments; short-term lines need short-term reports and payments; expenses need expense access. Staff without reports can't download it.
+- Library: ExcelJS (MIT). `npm audit` flags old dependencies it uses for *reading* and unzipping workbooks; the app only writes them.
+
+**D-071 · Email: provider-neutral; automatic where it must be, reviewed where it can be (proposal).**
+- The owner's other app drafts emails in Zoho Mail for him to send by hand; he's fine with that but doesn't want this app tied to Zoho.
+- Proposal: the app sends through any standard provider (SMTP from any mailbox, or an HTTPS sending service such as Resend, which also works on Railway plans that block SMTP). No dependency on one company.
+- Emails that must go out at once send automatically: sign-in and password links, tenant invites, guest booking confirmations and trip links, agreement requests.
+- Emails that can wait (rent reminders, late-fee notices, messages to tenants) can optionally be held in an in-app **Outbox** for the owner to read, edit and send, the same way the Zoho drafts work.
