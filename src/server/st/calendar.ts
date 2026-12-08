@@ -137,6 +137,10 @@ export async function releaseBlock(ctx: StaffContext, id: string, ip?: string) {
 
 // ───────────────────────── Month view ─────────────────────────
 
+/** Nights the owner took off the market: not available, so not counted in occupancy. */
+const CLOSED = ["owner_block", "maintenance"] as const;
+const isClosed = (r: BlockReason) => (CLOSED as readonly BlockReason[]).includes(r);
+
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export async function calendarMonth(ctx: StaffContext, requested: string | undefined, propertyId?: string | null) {
@@ -183,13 +187,14 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
     select: { id: true, unitId: true, reason: true, startDate: true, endDate: true, notes: true },
   });
   // Occupancy is for the whole calendar year of the month shown (D-082): guest and lease nights
-  // booked in that year ÷ (units × days in the year).
+  // booked in that year ÷ nights available, which is every unit's nights less the ones closed by
+  // an owner block or maintenance (the same rule as Reports).
   const year = month.slice(0, 4);
   const yearStart = `${year}-01-01`;
   const yearEnd = `${Number(year) + 1}-01-01`;
   const yearDays = nightsBetween(yearStart, yearEnd);
   const yearBlocks = await scopedDb(ctx).calendarBlock.findMany({
-    where: { status: "active", reason: { in: ["reservation", "lease"] }, unitId: { in: units.map((u) => u.id) }, startDate: { lt: toDb(yearEnd) }, endDate: { gt: toDb(yearStart) } },
+    where: { status: "active", reason: { in: ["reservation", "lease", ...CLOSED] }, unitId: { in: units.map((u) => u.id) }, startDate: { lt: toDb(yearEnd) }, endDate: { gt: toDb(yearStart) } },
     select: { reason: true, startDate: true, endDate: true },
   });
   const inYear = (b: { startDate: Date; endDate: Date }) => {
@@ -199,12 +204,18 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
   };
   const yearGuest = yearBlocks.filter((b) => b.reason === "reservation").reduce((a, b) => a + inYear(b), 0);
   const yearLeased = yearBlocks.filter((b) => b.reason === "lease").reduce((a, b) => a + inYear(b), 0);
+  const yearClosed = yearBlocks.filter((b) => isClosed(b.reason)).reduce((a, b) => a + inYear(b), 0);
+  const yearAvailable = units.length * yearDays - yearClosed;
   const shaped = blocks.map((b) => ({ ...b, startDate: fromDb(b.startDate), endDate: fromDb(b.endDate) }));
   const bookedNights = (unitId: string) =>
     shaped
       .filter((b) => b.unitId === unitId && (b.reason === "reservation" || b.reason === "lease"))
       .reduce((a, b) => a + nightsBetween(b.startDate < start ? start : b.startDate, b.endDate > end ? end : b.endDate), 0);
-  const rows = units.map((u) => ({ ...u, listing: u.listings[0] ?? null, booked: bookedNights(u.id) }));
+  const closedNights = (unitId: string) =>
+    shaped
+      .filter((b) => b.unitId === unitId && isClosed(b.reason))
+      .reduce((a, b) => a + nightsBetween(b.startDate < start ? start : b.startDate, b.endDate > end ? end : b.endDate), 0);
+  const rows = units.map((u) => ({ ...u, listing: u.listings[0] ?? null, booked: bookedNights(u.id), available: days - closedNights(u.id) }));
   const booked = rows.reduce((a, r) => a + r.booked, 0);
   return {
     month,
@@ -220,10 +231,11 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
       units: rows.length,
       live: rows.filter((r) => r.listing?.status === "published").length,
       year,
-      occupancy: units.length ? Math.round(((yearGuest + yearLeased) / (units.length * yearDays)) * 100) : 0,
+      occupancy: yearAvailable > 0 ? Math.round(((yearGuest + yearLeased) / yearAvailable) * 100) : 0,
       yearBooked: yearGuest + yearLeased,
       yearLeased,
-      yearAvailable: units.length * yearDays,
+      yearAvailable,
+      yearClosed,
       bookedNights: booked,
       holdsThisMonth: shaped.filter((b) => b.reason !== "reservation" && b.reason !== "quote_hold" && b.reason !== "lease").length,
     },

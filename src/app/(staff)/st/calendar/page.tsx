@@ -71,7 +71,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <StatTiles
           items={[
             { label: "Units", value: m.stats.units, hint: `${m.stats.live} with a live listing`, icon: Home },
-            { label: `Occupancy ${m.stats.year}`, value: `${m.stats.occupancy}%`, hint: `${m.stats.yearBooked.toLocaleString("en-US")} of ${m.stats.yearAvailable.toLocaleString("en-US")} nights booked${m.stats.yearLeased ? `, ${m.stats.yearLeased.toLocaleString("en-US")} leased` : ""}`, icon: Percent },
+            { label: `Occupancy ${m.stats.year}`, value: `${m.stats.occupancy}%`, hint: `${m.stats.yearBooked.toLocaleString("en-US")} of ${m.stats.yearAvailable.toLocaleString("en-US")} available nights booked${m.stats.yearLeased ? `, ${m.stats.yearLeased.toLocaleString("en-US")} leased` : ""}`, icon: Percent },
             { label: "Holds this month", value: m.stats.holdsThisMonth, hint: "owner, preparation and maintenance", icon: Lock },
             { label: "Upcoming holds", value: m.holds.length, hint: "from today on", icon: Wrench },
           ]}
@@ -121,7 +121,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                         <p className="truncate text-xs font-medium">{u.listing ? <Link href={`/st/listings/${u.listing.id}`} className="hover:underline">{u.listing.title}</Link> : u.name}</p>
                         <p className="truncate text-xs text-muted-foreground">{u.property.name} · {u.name}</p>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
-                          <span className="font-medium text-foreground">{Math.round((u.booked / m.days) * 100)}%</span> booked
+                          <span className="font-medium text-foreground">{u.available > 0 ? Math.round((u.booked / u.available) * 100) : 0}%</span> booked
                           {holds ? ` · ${plural(holds, "hold")}` : ""}
                           {leased ? " · leased" : ""}
                           {!u.listing ? " · no listing" : u.listing.status !== "published" ? ` · ${u.listing.status}` : ""}

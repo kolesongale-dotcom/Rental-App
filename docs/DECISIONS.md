@@ -423,5 +423,5 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - A Both unit's page shows a Seasons panel: the current or next lease and the next guest stay side by side.
 
 **D-082 · Calendar occupancy counts lease nights and covers the whole year.**
-- The Calendar's Occupancy tile is for the calendar year of the month shown: guest nights plus lease nights booked in that year ÷ (units × days in the year). Its hint gives the counts and how many were leased. Each unit row's monthly "% booked" counts lease nights too.
+- The Calendar's Occupancy tile is for the calendar year of the month shown: guest nights plus lease nights booked in that year ÷ nights available. Available is every unit's nights in the year less the nights closed by an owner block or maintenance (the rule Reports already used); preparation nights stay available. Staff close nights with Calendar → Hold nights. The hint gives the counts and how many were leased. Each unit row's monthly "% booked" uses the same rule for that month.
 - Reports (D-069) keep the lodging definitions: lease nights are taken out of "nights for sale", like owner blocks, rather than counted as sold, so the average nightly rate and revenue per available night stay about guest stays.
