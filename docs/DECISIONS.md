@@ -285,3 +285,17 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Task page: tick, add and remove checklist steps (row-locked, so two people ticking at once don't undo each other), start, take it, mark done with notes, cancel, reopen. It shows the next arrival on the unit (dates only), so a cleaner knows the deadline without guest details.
 - Uses the existing `tasks.view`/`tasks.manage` permissions, so the Staff role and the Cleaner role template can work tasks. Agreements use the reservation permissions; deposits use stay payments.
 - The `stays` job (every 15 minutes) also fills in anything a confirmed stay is missing (agreement, deposit record, turnover clean) and tidies after closed stays, so stays booked before this change, and the demo stays, get them too.
+
+## Owner answers (2026-12-08)
+
+**D-068 · What the owner decided on the open questions, and what it adds to the build.**
+- **Roles (D-028):** several roles per user is wanted eventually, but not now. Unchanged: one role per user.
+- **Email:** yes, wherever the app can send it. An Admin → Email page shows whether email is set up and sends a test; "How to set up email" opens a pop-up with the steps, taking no space on the page. Sender for real use: the owner's own address, kept only in the server's settings, never in the repo.
+- **Late fees, long-term (replaces D-049's wait):** a late fee as a flat amount or a percent of the rent, after a grace period in days. Added once per invoice by the daily job.
+- **Unpaid stays, short-term:** not a fee. If a stay isn't paid by its due date, the hold lapses after a set number of days and the dates open for booking again.
+- **Co-tenants:** yes. Everyone on one lease is a household: one primary tenant and co-tenants (family members). Separate units mean separate leases and separate tenants; one active lease per unit, and the unit's capacity caps the household (already built, D-034). Co-tenants get the rent emails too.
+- **Staff emails:** yes: new bookings and requests, guest messages, tenant payment reports and repair requests.
+- **Online payments in the app:** not wanted. Payment links plus manual recording stay (D-020).
+- **Agreements:** the owner's own agreement files are uploaded under Admin, separately for long-term and short-term, and assigned per property (properties may be in different states). The assigned file is attached when a lease starts or a stay is confirmed. The built-in wording (D-065) is used only when no file is assigned.
+- **Hosting:** Railway.
+- **Exportable report:** in the layout of the owner's "12-Month Income Statement Format" workbook. (The copy received on 2026-12-08 was empty; waiting for a saved copy or screenshots.)

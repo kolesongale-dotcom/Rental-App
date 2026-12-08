@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useOptimistic, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Ban, Check, CircleCheck, Hand, Pencil, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -265,7 +265,9 @@ export function TaskActions({ id, status, mine, canTake }: { id: string; status:
 export function Checklist({ id, items, editable }: { id: string; items: ChecklistItem[]; editable: boolean }) {
   const [label, setLabel] = useState("");
   const { submit, pending, errors } = useSubmit(() => setLabel(""));
-  const done = items.filter((x) => x.done).length;
+  // Show a tick at once; React drops it again if the save fails.
+  const [shown, tick] = useOptimistic(items, (cur, t: { index: number; done: boolean }) => cur.map((x, j) => (j === t.index ? { ...x, done: t.done } : x)));
+  const done = shown.filter((x) => x.done).length;
   return (
     <div>
       {items.length > 0 && (
@@ -277,10 +279,16 @@ export function Checklist({ id, items, editable }: { id: string; items: Checklis
         </div>
       )}
       <ul className="divide-y">
-        {items.map((x, i) => (
+        {shown.map((x, i) => (
           <li key={`${x.label}-${i}`} className="flex items-center gap-3 px-4 py-2">
             <label className={cn("flex min-h-9 flex-1 cursor-pointer items-center gap-3 text-sm", !editable && "cursor-default")}>
-              <input type="checkbox" className="size-5 shrink-0 accent-foreground" checked={x.done} disabled={!editable || pending} onChange={(e) => submit(() => checklistAction(id, { op: "toggle", index: i, done: e.target.checked }))} />
+              <input type="checkbox" className="size-5 shrink-0 accent-foreground" checked={x.done} disabled={!editable || pending} onChange={(e) => {
+                const next = e.target.checked;
+                submit(async () => {
+                  tick({ index: i, done: next });
+                  return checklistAction(id, { op: "toggle", index: i, done: next });
+                });
+              }} />
               <span className={cn(x.done && "text-muted-foreground line-through")}>{x.label}</span>
             </label>
             {editable && <Button size="icon" variant="ghost" aria-label={`Remove ${x.label}`} disabled={pending} onClick={() => submit(() => checklistAction(id, { op: "remove", index: i }))}><Trash2 aria-hidden /></Button>}

@@ -95,7 +95,8 @@ test("payments list shows totals and opens a receipt @phone", async ({ page }) =
 
 test("leases list shows stats and a detail sheet @phone", async ({ page }) => {
   await logIn(page, "owner@example.com");
-  await page.goto("/lt/leases");
+  // Search by name: leases added by hand can push the seeded one onto page 2.
+  await page.goto("/lt/leases?search=Whitfield");
   await expect(page.getByText("Active Leases", { exact: true })).toBeVisible();
   await page.getByRole("cell", { name: /Sam Whitfield/ }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Open Lease" })).toBeVisible();
