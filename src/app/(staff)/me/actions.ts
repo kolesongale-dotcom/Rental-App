@@ -50,3 +50,17 @@ export async function signOutOtherSessionsAction(): Promise<FormState> {
   revalidatePath("/me/security");
   return { ok: true, message: "Signed out of all other devices." };
 }
+
+const NOTICES = ["new_booking", "guest_message", "tenant_payment", "repair_request"] as const;
+
+/** My Account → Notifications (D-076): which staff emails this person gets. */
+export async function updateNotificationsAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await getStaffContext();
+  if (!ctx) return { errors: { form: "Please sign in." } };
+  const on = NOTICES.filter((k) => fd.get(k) === "on");
+  await db.user.update({ where: { id: ctx.userId }, data: { emailNotices: on } });
+  const { ip } = await requestMeta();
+  await audit({ action: "me.notifications", actorId: ctx.userId, companyId: ctx.companyId, meta: { on }, ip });
+  revalidatePath("/me/notifications");
+  return { ok: true, message: "Saved." };
+}

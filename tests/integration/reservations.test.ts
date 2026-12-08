@@ -14,6 +14,9 @@ import { changeReservation, createReservation, getReservation, recordStayPayment
 import { conversationTable, getGuest, guestTable, sendHostMessage, unreadCount, updateGuest } from "@/server/st/guests";
 import { buildWorld, signIn } from "../support/fixtures";
 
+/** The last email to a guest (staff emails, D-076, are sent right after it). */
+const guestMail = () => memoryOutbox.filter((m) => !m.template.startsWith("staff_")).at(-1);
+
 let w: Awaited<ReturnType<typeof buildWorld>>;
 let owner: StaffContext;
 let managerA: StaffContext;
@@ -73,9 +76,9 @@ describe("guest checkout", () => {
     expect(row.calendarBlocks[0]).toMatchObject({ reason: "reservation", status: "active" });
     expect(row.conversation).not.toBeNull();
     expect(row.tripTokenHash).not.toContain(tripToken);
-    expect(memoryOutbox.at(-1)).toMatchObject({ to: "gina@example.com", template: "stay_confirmed" });
-    expect(memoryOutbox.at(-1)!.text).toContain(`/stay/trips/${tripToken}`);
-    expect(memoryOutbox.at(-1)!.text).toContain("https://pay.example.com/x");
+    expect(guestMail()).toMatchObject({ to: "gina@example.com", template: "stay_confirmed" });
+    expect(guestMail()!.text).toContain(`/stay/trips/${tripToken}`);
+    expect(guestMail()!.text).toContain("https://pay.example.com/x");
     expect((await getCheckout(token))?.state).toBe("used");
   });
 
@@ -125,8 +128,8 @@ describe("guest checkout", () => {
     await findTrip({ code, email: "wrong@example.com" }, ip());
     expect(memoryOutbox.length).toBe(before);
     await findTrip({ code: code.toLowerCase(), email: "GINA@example.com" }, ip());
-    expect(memoryOutbox.at(-1)).toMatchObject({ template: "stay_trip_link", to: "gina@example.com" });
-    expect(memoryOutbox.at(-1)!.text).toContain(tripToken);
+    expect(guestMail()).toMatchObject({ template: "stay_trip_link", to: "gina@example.com" });
+    expect(guestMail()!.text).toContain(tripToken);
   });
 
   it("staff see and answer the thread; the guest is emailed", async () => {
@@ -135,7 +138,7 @@ describe("guest checkout", () => {
     const conv = await conversationTable(owner, {});
     expect(conv.counts.unread).toBe(1);
     await sendHostMessage(managerA, r.conversationId!, { body: "Yes, 3 pm is fine." });
-    expect(memoryOutbox.at(-1)).toMatchObject({ template: "stay_host_message", to: "gina@example.com" });
+    expect(guestMail()).toMatchObject({ template: "stay_host_message", to: "gina@example.com" });
     expect((await getTrip(tripToken))?.messages.at(-1)).toMatchObject({ direction: "from_host" });
     await expect(sendHostMessage(staff, r.conversationId!, { body: "hi" })).rejects.toThrow(); // staff role here has no property access
   });
@@ -174,7 +177,7 @@ describe("guest checkout", () => {
       await expect(changeReservation(owner, resId, { op: "check_in" })).rejects.toThrow(/can't be done/); // check-in is in 10 days
       await expect(changeReservation(owner, resId, { op: "cancel" })).rejects.toThrow(/why/);
       await changeReservation(owner, resId, { op: "cancel", reason: "Guest asked", notifyGuest: true });
-      expect(memoryOutbox.at(-1)).toMatchObject({ template: "stay_cancelled" });
+      expect(guestMail()).toMatchObject({ template: "stay_cancelled" });
       expect(await db.calendarBlock.count({ where: { reservationId: resId, status: "active" } })).toBe(0);
       await expect(requestQuote("garden-suite", { checkIn: day(10), checkOut: day(13), adults: 2 }, ip())).resolves.toHaveProperty("token");
       await expect(db.reservation.update({ where: { id: resId }, data: { status: "confirmed" } })).rejects.toThrow(/closed/);
@@ -184,15 +187,15 @@ describe("guest checkout", () => {
       const q1 = await requestQuote("bay-cottage", { checkIn: day(20), checkOut: day(23), adults: 2 }, ip());
       const r1 = await reserve(q1.token, { ...guest, email: "req@example.com" }, ip());
       expect(r1.status).toBe("pending");
-      expect(memoryOutbox.at(-1)).toMatchObject({ template: "stay_requested" });
+      expect(guestMail()).toMatchObject({ template: "stay_requested" });
       await expect(recordStayPayment(owner, r1.id, { amount: "10", receivedOn: today, method: "cash" })).rejects.toThrow(/Accept the request/);
       await changeReservation(owner, r1.id, { op: "approve" });
-      expect(memoryOutbox.at(-1)).toMatchObject({ template: "stay_approved" });
+      expect(guestMail()).toMatchObject({ template: "stay_approved" });
       expect((await db.reservation.findUniqueOrThrow({ where: { id: r1.id } })).status).toBe("confirmed");
       const q2 = await requestQuote("bay-cottage", { checkIn: day(30), checkOut: day(33), adults: 2 }, ip());
       const r2 = await reserve(q2.token, { ...guest, email: "req2@example.com" }, ip());
       await changeReservation(owner, r2.id, { op: "decline", reason: "Owner using it" });
-      expect(memoryOutbox.at(-1)).toMatchObject({ template: "stay_declined" });
+      expect(guestMail()).toMatchObject({ template: "stay_declined" });
       expect(await db.calendarBlock.count({ where: { reservationId: r2.id, status: "active" } })).toBe(0);
     });
 
@@ -211,7 +214,7 @@ describe("staff bookings and isolation", () => {
   it("manager A books on A, not on B; overlapping staff bookings are refused", async () => {
     const r = await createReservation(managerA, { listingId: listingA, checkIn: day(100), checkOut: day(103), adults: "2", firstName: "Phone", lastName: "Booker", email: "phone@example.com", phone: "(610) 555-0199", sendEmail: true });
     expect((await db.reservation.findUniqueOrThrow({ where: { id: r.id } })).source).toBe("operator");
-    expect(memoryOutbox.at(-1)).toMatchObject({ template: "stay_confirmed", to: "phone@example.com" });
+    expect(guestMail()).toMatchObject({ template: "stay_confirmed", to: "phone@example.com" });
     await expect(createReservation(managerA, { listingId: listingB, checkIn: day(100), checkOut: day(103), adults: "2", firstName: "X", lastName: "Y", email: "x@example.com", sendEmail: false })).rejects.toThrow(/Choose a listing/);
     await expect(createReservation(owner, { listingId: listingA, checkIn: day(101), checkOut: day(104), adults: "1", firstName: "X", lastName: "Y", email: "x@example.com", sendEmail: false })).rejects.toThrow(/overlap a reservation/);
   });

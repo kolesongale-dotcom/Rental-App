@@ -16,6 +16,8 @@ import { ValidationError } from "../errors";
 import { checkoutInput, checkStayDates, createQuote, loadPricedListing, nightsFree, priceStay, reserveFromQuote, stayInput, tripUrl, type StayInput } from "../st/booking";
 import { NightsTakenError } from "../st/calendar";
 import { isOverlapError } from "../st/common";
+import { notifyStaff } from "../notify-staff";
+import { formatCents } from "@/lib/money";
 
 /**
  * The public guest site (/stay), adapted from Openfront Rental's storefront (MIT).
@@ -182,7 +184,9 @@ export async function reserve(token: string, input: z.input<typeof checkoutInput
   await limit(`stay-reserve:${ip ?? "unknown"}`, 10, 15 * 60);
   if (!/^[\w-]{20,100}$/.test(token)) throw new ValidationError("This quote isn't valid. Start again from the listing.");
   try {
-    return await reserveFromQuote(token, input, ip ?? undefined);
+    const result = await reserveFromQuote(token, input, ip ?? undefined);
+    if (!result.replayed) await notifyNewBooking(result.id);
+    return result;
   } catch (e) {
     if (e instanceof NightsTakenError || isOverlapError(e)) throw new ValidationError("Sorry, those nights were just booked by someone else. Pick other dates on the listing.");
     throw e;
@@ -260,10 +264,48 @@ export async function sendGuestMessage(token: string, input: z.input<typeof gues
   if (!r || !r.conversation) throw new ValidationError("This trip link isn't valid.");
   await limit(`stay-message:${r.id}`, 20, 60 * 60);
   const now = new Date();
+  // One staff email per burst: skip if the guest already wrote in the last 30 minutes with no reply since.
+  const last = r.conversation.messages.at(-1);
+  const quiet = !last || last.direction !== "from_guest" || now.getTime() - last.createdAt.getTime() > 30 * 60_000;
   await db.$transaction(async (tx) => {
     await tx.message.create({ data: { conversationId: r.conversation!.id, direction: "from_guest", body: d.body } });
     await tx.conversation.update({ where: { id: r.conversation!.id }, data: { lastMessageAt: now, guestReadAt: now } });
     await audit({ action: "message.guest", companyId: r.companyId, targetType: "Conversation", targetId: r.conversation!.id, propertyId: r.propertyId, ip }, tx);
+  });
+  if (quiet) {
+    await notifyStaff({
+      companyId: r.companyId,
+      propertyId: r.propertyId,
+      kind: "guest_message",
+      subject: `Message from ${r.guest.firstName} ${r.guest.lastName} (${r.listing.title})`,
+      lines: [`${r.guest.firstName} ${r.guest.lastName} wrote about their stay ${r.confirmationCode}:`, d.body.length > 500 ? `${d.body.slice(0, 500)}…` : d.body],
+      path: `/st/messages/${r.conversation.id}`,
+      action: "Open the conversation",
+    });
+  }
+}
+
+/** Tell staff about a booking or request from the website (D-076). */
+async function notifyNewBooking(reservationId: string) {
+  const r = await db.reservation.findUnique({
+    where: { id: reservationId },
+    select: { companyId: true, propertyId: true, status: true, confirmationCode: true, checkIn: true, checkOut: true, nights: true, adults: true, children: true, totalCents: true, guestNotes: true, guest: { select: { firstName: true, lastName: true } }, listing: { select: { title: true } } },
+  });
+  if (!r) return;
+  const request = r.status === "pending";
+  const range = formatRange(fromDb(r.checkIn)!, fromDb(r.checkOut)!);
+  await notifyStaff({
+    companyId: r.companyId,
+    propertyId: r.propertyId,
+    kind: "new_booking",
+    subject: `${request ? "Booking request" : "New booking"}: ${r.listing.title}, ${range}`,
+    lines: [
+      `${r.guest.firstName} ${r.guest.lastName} ${request ? "asked to book" : "booked"} ${r.listing.title} for ${range} (${r.nights} ${r.nights === 1 ? "night" : "nights"}, ${r.adults + r.children} ${r.adults + r.children === 1 ? "guest" : "guests"}), ${formatCents(r.totalCents)}. Confirmation ${r.confirmationCode}.`,
+      ...(request ? ["Accept or decline it in the app."] : []),
+      ...(r.guestNotes ? [`Note from the guest: ${r.guestNotes}`] : []),
+    ],
+    path: `/st/reservations/${reservationId}`,
+    action: request ? "Review the request" : "Open the reservation",
   });
 }
 

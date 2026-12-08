@@ -83,18 +83,27 @@ enum UserStatus {
   disabled
 }
 
+enum StaffNotice {
+  new_booking
+  guest_message
+  tenant_payment
+  repair_request
+}
+
 model User {
-  id               String     @id @default(cuid())
-  email            String     @unique // stored lower-case
+  id               String        @id @default(cuid())
+  email            String        @unique // stored lower-case
   name             String
   phone            String?
   passwordHash     String?
-  status           UserStatus @default(invited)
+  status           UserStatus    @default(invited)
   lastLoginAt      DateTime?
-  failedLoginCount Int        @default(0)
+  failedLoginCount Int           @default(0)
   lockedUntil      DateTime?
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  /// Which staff emails this person gets (D-076); all on by default, changed under My Account → Notifications.
+  emailNotices     StaffNotice[] @default([new_booking, guest_message, tenant_payment, repair_request])
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   sessions       Session[]
   memberships    Membership[]

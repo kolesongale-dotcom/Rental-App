@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const ITEMS = [
   { title: "Profile", href: "/me/profile" },
   { title: "Security", href: "/me/security" },
+  { title: "Notifications", href: "/me/notifications" },
   { title: "Appearance", href: "/me/appearance" },
 ];
 

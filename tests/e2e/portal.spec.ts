@@ -87,6 +87,7 @@ test("invite a tenant, who sets up the portal, reports a payment and requests a 
   await expect(tenant.getByText("Request sent. We'll be in touch.")).toBeVisible();
   await tenant.getByRole("link", { name: new RegExp(title) }).click();
   await expect(tenant.getByRole("heading", { name: new RegExp(title) })).toBeVisible();
+  const ticketId = new URL(tenant.url()).pathname.split("/").pop()!;
 
   // Documents and sign out.
   await tenant.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Documents" }).click();
@@ -109,7 +110,16 @@ test("invite a tenant, who sets up the portal, reports a payment and requests a 
   await tenant.goto("/portal");
   await tenant.screenshot({ path: "test-results/portal-phone-home.png", fullPage: true });
 
-  // Staff see the request the tenant sent.
+  // Staff see the request the tenant sent, then cancel it so test runs don't pile up open
+  // requests (a tenant may have at most 10 open).
   await page.goto("/lt/maintenance");
   await expect(page.getByText(title)).toBeVisible();
+  await page.goto(`/lt/maintenance/${ticketId}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "More ticket actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel Ticket" }).click();
+  const cancel = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await cancel.getByLabel(/Reason/).fill("Automated test");
+  await cancel.getByRole("button", { name: "Cancel Ticket" }).click();
+  await expect(cancel).toBeHidden();
 });

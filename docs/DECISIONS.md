@@ -360,3 +360,11 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 **D-075 · Co-tenants are the household on one lease; they get the rent emails.**
 - Everyone on one lease is one household: the primary tenant plus co-tenants (already labelled that way on the lease, and each can use the tenant portal for that lease). Separate units are separate leases, each with its own tenants; one active lease per unit and the unit's capacity were already enforced.
 - Rent reminders (automatic and *Send Reminder*) and late-fee notices (D-073) now go to everyone on the lease with an email address, logged once per person. The primary tenant's reminder log keys are unchanged, so nothing already sent is repeated.
+
+## The owner's requests, 5: staff emails (2026-12-08)
+
+**D-076 · Staff are emailed about new things that need them.**
+- Four emails: a booking or booking request from the website (not ones staff enter themselves); a guest message (at most one per conversation per burst: none if the guest already wrote in the last 30 minutes with no reply since); a payment reported by a tenant in the portal; a repair request from the portal (marked urgent when the tenant says so). Each links to the item in the app.
+- Recipients: active staff whose role has the permission to act on it (reservations.manage, messages.view, payments.verify, maintenance.update) and who can see that property. Each person can turn any of them off under My Account → Notifications (all on by default; only the emails their role could get are listed).
+- Sending never blocks or fails what the guest or tenant did. They go through the same mail setup as every other email (D-071), so until email is set up they appear in the server log only.
+- The bell in the top bar stays a placeholder; an in-app notification list wasn't asked for.

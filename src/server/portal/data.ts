@@ -12,6 +12,8 @@ import { ValidationError } from "../errors";
 import { readUpload, saveUpload, type Upload } from "../files";
 import { recordPayment } from "../lt/payments";
 import { createTicket } from "../lt/maintenance";
+import { notifyStaff } from "../notify-staff";
+import { formatCents } from "@/lib/money";
 
 /**
  * Tenant portal data (adapted from OpenKOS tenant portal, Apache-2.0).
@@ -217,6 +219,17 @@ export async function reportPayment(t: TenantContext, input: z.input<typeof repo
   void _lease;
   const p = await recordPayment(ctx, lease.id, { ...payment, tenantId: t.tenantId }, ip, { source: "tenant" });
   if (up) await proofDocument(t, up, { propertyId: lease.propertyId, paymentId: p.id }, `Proof for ${p.number}`, "receipt");
+  const who = await db.tenant.findUnique({ where: { id: t.tenantId }, select: { firstName: true, lastName: true } });
+  const paid = await db.payment.findUnique({ where: { id: p.id }, select: { amountCents: true } });
+  await notifyStaff({
+    companyId: t.companyId,
+    propertyId: lease.propertyId,
+    kind: "tenant_payment",
+    subject: `Payment reported: ${formatCents(paid?.amountCents ?? 0)} from ${who?.firstName ?? "a tenant"} ${who?.lastName ?? ""}`.trim(),
+    lines: [`${who ? `${who.firstName} ${who.lastName}` : "A tenant"} reported paying ${formatCents(paid?.amountCents ?? 0)} (${p.number})${up ? " and attached proof" : ""}. Check it arrived, then confirm or reject it.`],
+    path: `/lt/payments/${p.id}`,
+    action: "Review the payment",
+  });
   return p;
 }
 
@@ -329,6 +342,16 @@ export async function openRequest(t: TenantContext, input: z.input<typeof reques
     { tenantId: t.tenantId },
   );
   for (const up of ups) await proofDocument(t, up, { propertyId: lease.propertyId, ticketId: ticket.id }, up.name, "photo");
+  const who = await db.tenant.findUnique({ where: { id: t.tenantId }, select: { firstName: true, lastName: true } });
+  await notifyStaff({
+    companyId: t.companyId,
+    propertyId: lease.propertyId,
+    kind: "repair_request",
+    subject: `${d.urgent === "true" ? "Urgent repair request" : "Repair request"}: ${d.title}`,
+    lines: [`${who ? `${who.firstName} ${who.lastName}` : "A tenant"} sent a repair request${ups.length ? ` with ${ups.length} ${ups.length === 1 ? "photo" : "photos"}` : ""}:`, d.title, ...(d.description ? [d.description.length > 500 ? `${d.description.slice(0, 500)}…` : d.description] : [])],
+    path: `/lt/maintenance/${ticket.id}`,
+    action: "Open the request",
+  });
   return ticket;
 }
 

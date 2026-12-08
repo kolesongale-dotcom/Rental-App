@@ -1,6 +1,9 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075). Next: staff emails, email setup, Railway.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076). Next: email setup, Railway.
+
+### Staff emails (2026-12-08)
+- `src/server/notify-staff.ts`, hooks in `src/server/stay/site.ts` and `src/server/portal/data.ts`, My Account → Notifications, migration `20261208120000_staff_notices`. Checked: `tests/integration/staff-notices.test.ts` (4).
 
 ### Co-tenants (2026-12-08)
 - Rent reminders to everyone on the lease (`src/server/lt/reminders.ts`). Checked: `tests/integration/co-tenant-reminders.test.ts` (2).

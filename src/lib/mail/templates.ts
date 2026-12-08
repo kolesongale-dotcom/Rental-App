@@ -199,3 +199,15 @@ export function stayEmail(opts: {
     ),
   };
 }
+
+/** A short note to staff about something new (D-076), with a link to it in the app. */
+export function staffNoticeEmail(opts: { to: string; name: string; template: string; subject: string; lines: string[]; url: string; action: string }): MailMessage {
+  const footer = "You get this because of your notification settings (My Account → Notifications).";
+  return {
+    template: opts.template,
+    to: opts.to,
+    subject: opts.subject,
+    text: [`Hi ${opts.name},`, ...opts.lines, opts.url, footer].join("\n\n") + "\n",
+    html: layout(opts.subject, p(`Hi ${opts.name},`) + opts.lines.map(p).join("") + button(opts.url, opts.action) + p(footer)),
+  };
+}
