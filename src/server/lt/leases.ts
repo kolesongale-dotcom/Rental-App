@@ -175,7 +175,9 @@ function toLeaseRow(l: LeaseWithList, today: ISODate) {
     property: l.property,
     tenants: l.tenants.map((t) => ({ id: t.tenant.id, name: fullName(t.tenant), phone: t.tenant.phone, isPrimary: t.isPrimary })),
     rentStatus: l.status === "active" ? rentStatus(l.invoices, today) : null,
-    outstandingCents: l.invoices.reduce((n, i) => n + i.totalCents - i.paidCents, 0),
+    // Rent is billed up to two months ahead (D-039): only what is due today or earlier counts as due now.
+    dueNowCents: l.invoices.filter((i) => fromDb(i.dueDate) <= today).reduce((n, i) => n + i.totalCents - i.paidCents, 0),
+    billedAheadCents: l.invoices.filter((i) => fromDb(i.dueDate) > today).reduce((n, i) => n + i.totalCents - i.paidCents, 0),
     overdueCents: overdue.reduce((n, i) => n + i.totalCents - i.paidCents, 0),
   };
 }

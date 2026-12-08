@@ -112,12 +112,19 @@ export default async function LeaseOverviewPage({ params }: { params: Promise<{ 
 
         <div className="space-y-6">
           <Section title="Balance">
-            <Row label="Outstanding">
-              <span className="tabular-nums">{formatCents(l.outstandingCents)}</span>
+            <Row label="Due now">
+              <span className="tabular-nums">{formatCents(l.dueNowCents)}</span>
             </Row>
             <Row label="Overdue">
               <span className={`tabular-nums ${l.overdueCents > 0 ? "text-red-600 dark:text-red-400" : ""}`}>{formatCents(l.overdueCents)}</span>
             </Row>
+            {l.billedAheadCents > 0 && (
+              <Row label="Billed ahead, not due yet">
+                <Link href={`/lt/leases/${l.id}/invoices?status=upcoming,pending`} className="tabular-nums font-normal text-muted-foreground hover:underline">
+                  {formatCents(l.billedAheadCents)}
+                </Link>
+              </Row>
+            )}
             <Row label="Payment link">
               {l.paymentLinkUrl ? (
                 <span className="flex items-center justify-end gap-1">

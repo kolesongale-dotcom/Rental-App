@@ -53,7 +53,7 @@ function LeaseDetailSheet({ lease, onOpenChange, onAction, can }: { lease: Lease
                 {row("Rent", `${formatCents(lease.rentCents)}${billingLabel(lease.billingInterval, lease.billingCount)}`)}
                 {row("Due", dueDayText(lease))}
                 {row("Deposit", formatCents(lease.depositCents))}
-                {row("Outstanding", <span className="tabular-nums">{formatCents(lease.outstandingCents)}</span>)}
+                {row("Due now", <span className="tabular-nums">{formatCents(lease.dueNowCents)}</span>)}
                 {lease.overdueCents > 0 && row("Overdue", <span className="font-medium text-red-600 tabular-nums">{formatCents(lease.overdueCents)}</span>)}
               </section>
             </div>
