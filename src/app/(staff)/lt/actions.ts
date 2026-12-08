@@ -23,6 +23,7 @@ import { createLease, moveOutLease, renewLease, settleDeposit, updateLease } fro
 import { adjustInvoice, createManualInvoice, voidInvoice } from "@/server/lt/invoices";
 import { recordPayment, verifyPayment, voidPayment } from "@/server/lt/payments";
 import { sendInvoiceReminder, updateReminderSettings } from "@/server/lt/reminders";
+import { setLeaseLateFee, updateLateFeeSettings, waiveLateFee } from "@/server/lt/late-fees";
 import { createRecurring, recordExpense, saveCategory, setRecurringState, updateExpense, updateRecurring, voidExpense } from "@/server/lt/expenses";
 import { deleteDocument, updateDocument, uploadDocument } from "@/server/lt/documents";
 import { assignTicket, changeTicketStatus, createTicket, deleteTicket, updateTicket } from "@/server/lt/maintenance";
@@ -201,6 +202,25 @@ export async function sendReminderAction(invoiceId: string): Promise<FormState> 
 export async function saveReminderSettingsAction(input: unknown) {
   return run("Reminder settings saved.", async ({ ctx, ip }) => {
     await updateReminderSettings(ctx, plain.parse(input) as never, ip);
+  });
+}
+
+// ── Late fees (D-073) ──
+export async function saveLateFeeSettingsAction(input: unknown) {
+  return run("Late fee settings saved.", async ({ ctx, ip }) => {
+    await updateLateFeeSettings(ctx, plain.parse(input) as never, ip);
+  });
+}
+
+export async function saveLeaseLateFeeAction(leaseId: string, input: unknown) {
+  return run("Late fee saved.", async ({ ctx, ip }) => {
+    await setLeaseLateFee(ctx, id.parse(leaseId), plain.parse(input) as never, ip);
+  });
+}
+
+export async function waiveLateFeeAction(invoiceId: string) {
+  return run("Late fee waived.", async ({ ctx, ip }) => {
+    await waiveLateFee(ctx, id.parse(invoiceId), ip);
   });
 }
 

@@ -16,6 +16,8 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { formatDateTime } from "@/components/shared/format";
 import { methodText } from "@/components/lt/lease-format";
 import { InvoiceActions } from "./invoice-actions";
+import { WaiveLateFeeButton } from "@/components/lt/late-fee-forms";
+import { WAIVE_REASON } from "@/lib/late-fee-labels";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -37,6 +39,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     canPay ? paymentTable(ctx, { per_page: "50" }, { invoiceId: inv.id }) : Promise.resolve(null),
     invoiceReminders(ctx, inv.id),
   ]);
+  const lateFee = inv.lines.filter((x) => x.kind === "late_fee").reduce((n, x) => n + x.amountCents, 0);
+  const waivable = can(ctx, "invoices.adjust") && inv.status !== "void" && !inv.adjustments.some((a) => a.reason === WAIVE_REASON) && inv.totalCents - lateFee >= inv.paidCents ? lateFee : 0;
   return (
     <>
       <ModuleHeader
@@ -54,12 +58,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         backLabel={`Back to ${inv.lease.reference}`}
         badges={<StatusBadge domain="invoice" value={inv.displayStatus} />}
         actions={
-          <InvoiceActions
-            invoice={inv}
-            can={{ adjust: can(ctx, "invoices.adjust"), void: can(ctx, "invoices.void"), remind: can(ctx, "reminders.send") }}
-            payment={deps?.canRecord ? deps : null}
-            tenantName={inv.tenant?.name ?? null}
-          />
+          <>
+            {waivable > 0 && <WaiveLateFeeButton invoiceId={inv.id} fee={formatCents(waivable)} />}
+            <InvoiceActions
+              invoice={inv}
+              can={{ adjust: can(ctx, "invoices.adjust"), void: can(ctx, "invoices.void"), remind: can(ctx, "reminders.send") }}
+              payment={deps?.canRecord ? deps : null}
+              tenantName={inv.tenant?.name ?? null}
+            />
+          </>
         }
       >
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

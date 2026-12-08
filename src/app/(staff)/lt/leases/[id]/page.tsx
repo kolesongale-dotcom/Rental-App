@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireStaff } from "@/lib/auth/session";
-import { can } from "@/lib/permissions/authorize";
+import { can, canProperty } from "@/lib/permissions/authorize";
 import { NoAccess } from "@/components/shell/no-access";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { CopyButton } from "@/components/shared/copy-button";
@@ -11,6 +11,8 @@ import { formatCents } from "@/lib/money";
 import { billingLabel } from "@/lib/leases/schedule";
 import { dueDayText } from "@/components/lt/lease-format";
 import { LeaseFrame, loadLeaseFrame } from "./frame";
+import { getLeaseLateFee } from "@/server/lt/late-fees";
+import { LeaseLateFeeButton } from "@/components/lt/late-fee-forms";
 
 export const metadata: Metadata = { title: "Lease" };
 
@@ -48,8 +50,9 @@ export default async function LeaseOverviewPage({ params }: { params: Promise<{ 
   const ctx = await requireStaff();
   if (!can(ctx, "leases.view")) return <NoAccess />;
   const { id } = await params;
-  const data = await loadLeaseFrame(ctx, id);
+  const [data, lateFee] = await Promise.all([loadLeaseFrame(ctx, id), getLeaseLateFee(ctx, id)]);
   const l = data.lease;
+  const canEditFee = l.status === "active" && can(ctx, "leases.update") && canProperty(ctx, l.property.id);
   const s = l.depositSettlement;
   return (
     <LeaseFrame data={data} active="overview">
@@ -93,6 +96,15 @@ export default async function LeaseOverviewPage({ params }: { params: Promise<{ 
             <Row label="Due">{dueDayText(l)}</Row>
             <Row label="Billing">{l.billingStrategy === "advance" ? "In advance" : "In arrears"}</Row>
             <Row label="Partial periods">{l.prorate ? "Prorated" : "Not prorated"}</Row>
+            <Row label="Late fee">
+              <span className="flex items-center justify-end gap-1">
+                <span className={lateFee.usesDefault ? "font-normal" : undefined}>
+                  {lateFee.summary}
+                  {lateFee.usesDefault && <span className="block text-xs text-muted-foreground">Company setting</span>}
+                </span>
+                {canEditFee && <LeaseLateFeeButton leaseId={l.id} view={lateFee} />}
+              </span>
+            </Row>
             {l.previousLease && (
               <Row label="Renewed from">
                 <Link href={`/lt/leases/${l.previousLease.id}`} className="font-mono text-xs hover:underline">

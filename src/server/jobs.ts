@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { expireLeases, generateAllInvoices } from "./lt/invoice-engine";
 import { sendDueReminders } from "./lt/reminders";
+import { chargeLateFees } from "./lt/late-fees";
 import { generateRecurringExpenses } from "./lt/expenses";
 import { runStayJobs } from "./st/booking";
 
@@ -28,6 +29,8 @@ export const JOBS = {
   },
   /** Rent reminder emails (only for companies that turned them on). Each reminder is sent once (ReminderLog key). */
   reminders: async () => sendDueReminders(),
+  /** Late fees (D-073): from 8 a.m., once per unpaid rent invoice past its grace period, with a notice to everyone on the lease. */
+  lateFees: async () => chargeLateFees(),
   /** Record recurring bills that are due (once per date: unique recurringExpenseId + date). */
   expenses: async () => generateRecurringExpenses(),
   /** Every 15 minutes: expire old stay quotes; one reminder per confirmed stay whose payment is past due (D-022);

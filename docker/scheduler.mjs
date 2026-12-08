@@ -7,6 +7,7 @@ const JOBS = [
   { name: "cleanup", everyMinutes: 60 },
   { name: "invoices", everyMinutes: 60 }, // idempotent; hourly so a restart never misses a day
   { name: "reminders", everyMinutes: 60 }, // each reminder is logged once, so hourly runs never repeat one
+  { name: "lateFees", everyMinutes: 60 }, // one fee per invoice (database guard), so hourly runs never repeat one
   { name: "expenses", everyMinutes: 60 }, // recurring bills: one expense per due date, so repeats are harmless
 ];
 

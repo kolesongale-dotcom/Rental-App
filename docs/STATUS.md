@@ -1,6 +1,11 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072). Next: late fees, unpaid short-term holds, co-tenants, staff emails, email setup, Railway.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073). Next: unpaid short-term holds, co-tenants, staff emails, email setup, Railway.
+
+### Late fees (2026-12-08)
+- `src/server/lt/late-fees.ts`, job `lateFees` (hourly in `docker/scheduler.mjs`), migration `20261208100000_late_fees`; settings on Payments, per lease on the lease overview, Waive on the invoice. See D-073.
+- Checked: 8 integration tests (`tests/integration/late-fees.test.ts`). `npm test`: 250 passed.
+- Known: the full e2e suite now logs in as owner more than the 10-per-15-minutes login limit allows, so the last phone tests can be throttled in one run; run `--project=phone` separately, or move the tests to saved sessions (planned).
 
 ### Agreement files (2026-12-08)
 - Admin → Agreements (`/admin/agreements`), `src/server/agreements.ts`, migration `20261208090000_agreement_files`. Leases get the property's long-term file as a shared document; stays get the short-term file on their agreement (guest download at `/stay/trips/[token]/agreement/file`). See D-072.

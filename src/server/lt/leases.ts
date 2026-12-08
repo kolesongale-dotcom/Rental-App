@@ -14,6 +14,7 @@ import { paginate, tableParams } from "../table";
 import { generateForLease } from "./invoice-engine";
 import { fullName } from "./tenants";
 import { attachLeaseAgreement } from "../agreements";
+import { carryLateFee } from "./late-fees";
 
 /**
  * Leases (adapted from OpenKOS CreateLease / RenewLease / MoveOutLease /
@@ -531,6 +532,7 @@ export async function renewLease(ctx: StaffContext, id: string, input: z.input<t
         depositCents: lease.depositCents,
         depositReceivedOn: lease.depositReceivedOn,
         paymentLinkUrl: lease.paymentLinkUrl,
+        ...carryLateFee(lease),
         createdById: ctx.userId,
         tenants: { create: lease.tenants.map((t) => ({ tenantId: t.tenantId, isPrimary: t.isPrimary })) },
       },
@@ -736,6 +738,7 @@ export async function moveOutLease(ctx: StaffContext, id: string, input: z.input
             depositCents: lease.depositCents,
             depositReceivedOn: lease.depositReceivedOn,
             paymentLinkUrl: lease.paymentLinkUrl,
+            ...carryLateFee(lease),
             notes: `Moved from ${lease.unit.name} on ${d.moveOutDate}`,
             createdById: ctx.userId,
             tenants: { create: lease.tenants.map((t) => ({ tenantId: t.tenantId, isPrimary: t.isPrimary })) },

@@ -13,7 +13,7 @@ datasource db {
 // ───────────────────────── Company ─────────────────────────
 
 model Company {
-  id                  String   @id @default(cuid())
+  id                  String      @id @default(cuid())
   name                String
   legalName           String?
   email               String?
@@ -21,22 +21,28 @@ model Company {
   address1            String?
   address2            String?
   city                String?
-  state               String?  @db.Char(2)
+  state               String?     @db.Char(2)
   zip                 String?
-  timeZone            String   @default("America/New_York")
+  timeZone            String      @default("America/New_York")
   guestSiteName       String?
-  invoicePrefix       String   @default("INV")
-  leasePrefix         String   @default("LSE")
-  receiptPrefix       String   @default("RCT")
-  ticketPrefix        String   @default("MNT")
+  invoicePrefix       String      @default("INV")
+  leasePrefix         String      @default("LSE")
+  receiptPrefix       String      @default("RCT")
+  ticketPrefix        String      @default("MNT")
   /// Rent reminder emails to tenants (D-045). Off until the owner turns them on.
-  remindersEnabled    Boolean  @default(false)
-  reminderDaysBefore  Int      @default(3)
-  reminderOverdueDays Int[]    @default([1, 3, 7])
+  remindersEnabled    Boolean     @default(false)
+  reminderDaysBefore  Int         @default(3)
+  reminderOverdueDays Int[]       @default([1, 3, 7])
+  /// Late fees on long-term rent (D-073). Amount: cents when flat, basis points (500 = 5%) of the invoice's rent when percent.
+  lateFeeType         LateFeeType @default(none)
+  lateFeeAmount       Int         @default(0)
+  lateFeeGraceDays    Int         @default(5)
+  /// Rent due before this day never gets an automatic fee (set when fees are turned on, so old balances aren't charged).
+  lateFeesSince       DateTime?   @db.Date
   /// Rental agreement wording for short-term stays (D-065). House rules, policy and stay facts are added per stay.
   stayAgreementTerms  String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
 
   roles                Role[]
   memberships          Membership[]
@@ -417,6 +423,11 @@ model Lease {
   depositCents      Int             @default(0)
   depositReceivedOn DateTime?       @db.Date
   paymentLinkUrl    String?
+  /// Late fee for this lease (D-073); null type = the company's setting.
+  lateFeeType       LateFeeType?
+  lateFeeAmount     Int?
+  lateFeeGraceDays  Int?
+  lateFeesSince     DateTime?       @db.Date
   status            LeaseStatus     @default(active)
   previousLeaseId   String?         @unique
   previousLease     Lease?          @relation("Renewal", fields: [previousLeaseId], references: [id], onDelete: Restrict)
@@ -532,6 +543,8 @@ model Invoice {
   lease          Lease         @relation(fields: [leaseId], references: [id], onDelete: Restrict)
   number         String
   kind           InvoiceKind   @default(rent)
+  /// Set once when the daily job adds the automatic late fee (D-073); never cleared.
+  lateFeeOn      DateTime?     @db.Date
   periodStart    DateTime?     @db.Date
   periodEnd      DateTime?     @db.Date
   issueDate      DateTime      @db.Date
@@ -732,6 +745,13 @@ enum ReminderType {
   due_today
   overdue
   manual
+  late_fee
+}
+
+enum LateFeeType {
+  none
+  flat
+  percent
 }
 
 /**

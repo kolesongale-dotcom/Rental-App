@@ -6,6 +6,8 @@ import { formatCents } from "@/lib/money";
 import { flatParams } from "@/server/table";
 import { paymentTable } from "@/server/lt/payments";
 import { getReminderSettings } from "@/server/lt/reminders";
+import { getLateFeeSettings } from "@/server/lt/late-fees";
+import { LateFeeSettingsButton } from "@/components/lt/late-fee-forms";
 import { switcherProperties } from "@/server/portfolio";
 import { ModuleHeader } from "@/components/shell/page-header";
 import { NoAccess } from "@/components/shell/no-access";
@@ -29,13 +31,17 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     switcherProperties(ctx),
     can(ctx, "settings.manage") ? getReminderSettings(ctx) : Promise.resolve(null),
   ]);
+  const lateFees = can(ctx, "settings.manage") ? await getLateFeeSettings(ctx) : null;
   return (
     <>
       <ModuleHeader crumbs={[{ title: "Payments", href: "/lt/payments" }]} />
       <div className="workspace-enter flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <Heading title="Payments" description="Money received from tenants" />
-          {reminders && <ReminderSettingsButton settings={reminders} />}
+          <div className="flex flex-wrap gap-2">
+            {lateFees && <LateFeeSettingsButton settings={lateFees} />}
+            {reminders && <ReminderSettingsButton settings={reminders} />}
+          </div>
         </div>
         <StatCards
           stats={[

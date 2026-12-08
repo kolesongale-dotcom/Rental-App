@@ -336,3 +336,13 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - **Long term**: when a lease starts (new, renewed or moved to another unit, not when a co-tenant joins), the agreement is added to the lease's documents as *Lease agreement*, shared with the tenant in their portal. It points at the same stored file; deleting the lease's copy never removes the file.
 - **Short term**: when a stay is confirmed (or its agreement re-issued), the agreement record stores the file, its SHA-256 fingerprint and which agreement it came from, all frozen by the database. The agreement text names the document and its fingerprint instead of the built-in terms; the guest opens the file from the trip page (a trip-link-only download) and ticks "I have read this agreement, including the attached document". Staff see the file on the agreement page; if the stored file's fingerprint no longer matches, the page warns. With no file assigned, stays keep the built-in wording (D-066) and leases get no attachment.
 - Dev note: the database client now replaces itself after `prisma generate`, so a running dev server picks up new tables without a restart.
+
+## The owner's requests, 2: late fees (2026-12-08)
+
+**D-073 · Automatic late fees on long-term rent.**
+- **Rule**: Long-Term → Payments → *Late fees* (company settings): no fee, a flat amount ($0.01 to $10,000), or a percentage of the invoice's rent (up to 100%), after a grace period of 0 to 60 days. A lease can have its own rule or none (lease overview → Late fee → Change); renewals and unit moves keep it.
+- **When**: the hourly job, from 8 a.m. company time, adds the fee the day after the grace period ends if a rent invoice still has a balance (due the 1st, 5 days' grace: added on the 7th). Only rent invoices; one-off bills never get one.
+- **How**: a *Late fee* line on that invoice (so the balance, the tenant portal and the income statement's 4200 Late Fees all include it). At most once per invoice: the invoice is marked with the day, and the database refuses to change or clear the mark.
+- **No backdating**: rent that was already late when the rule was turned on (or when a lease got its own rule) is never charged.
+- **Notice**: an email to everyone on the lease with an address (primary and co-tenants), sent automatically as agreed in D-071; it says it was automatic and invites the tenant to get in touch. Logged once per tenant per invoice.
+- **Waive**: *Waive Late Fee* on the invoice adds a credit for the fee ("Late fee waived"); the fee line stays on record. Once per invoice.

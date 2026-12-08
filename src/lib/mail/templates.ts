@@ -104,6 +104,43 @@ export function rentReminderEmail(opts: {
   };
 }
 
+/** Automatic late-fee notice (D-073), to everyone on the lease. Sent once per invoice. */
+export function lateFeeNoticeEmail(opts: {
+  to: string;
+  firstName: string;
+  companyName: string;
+  companyPhone?: string | null;
+  companyEmail?: string | null;
+  invoiceNumber: string;
+  place: string;
+  dueDate: string;
+  fee: string;
+  balance: string;
+  payUrl: string | null;
+}): MailMessage {
+  const subject = `Late fee added: ${opts.fee} on invoice ${opts.invoiceNumber}`;
+  const lead = `Rent for ${opts.place} was due on ${opts.dueDate} and we haven't received it yet. A late fee of ${opts.fee} has been added under your lease.`;
+  const details = [`Invoice: ${opts.invoiceNumber}`, `Late fee: ${opts.fee}`, `Amount now due: ${opts.balance}`];
+  const contact = [opts.companyPhone, opts.companyEmail].filter(Boolean).join(" · ");
+  const how = opts.payUrl ? "You can pay online with the link below." : "Please contact us if you have questions about how to pay.";
+  const closing = "This notice was sent automatically. If you've already paid or made arrangements with us, please get in touch.";
+  const sign = contact ? `${opts.companyName} · ${contact}` : opts.companyName;
+  const text = [`Hi ${opts.firstName},`, lead, details.join("\n"), how, ...(opts.payUrl ? [opts.payUrl] : []), closing, sign].join("\n\n") + "\n";
+  const detailHtml = `<table role="presentation" style="margin:4px 0 16px;font-size:14px;color:#3f3f46">${details
+    .map((d) => {
+      const [k, ...v] = d.split(": ");
+      return `<tr><td style="padding:2px 16px 2px 0;color:#71717a">${esc(k)}</td><td style="padding:2px 0;font-weight:500">${esc(v.join(": "))}</td></tr>`;
+    })
+    .join("")}</table>`;
+  return {
+    template: "late_fee_notice",
+    to: opts.to,
+    subject,
+    text,
+    html: layout(subject, p(`Hi ${opts.firstName},`) + p(lead) + detailHtml + p(how) + (opts.payUrl ? button(opts.payUrl, "Pay now") : "") + p(closing) + p(sign)),
+  };
+}
+
 /** Tenant portal invite (sent from the tenant's page by staff). */
 export function tenantInviteEmail(opts: { to: string; name: string; companyName: string; url: string; days: number }): MailMessage {
   const subject = `Your tenant portal with ${opts.companyName}`;
