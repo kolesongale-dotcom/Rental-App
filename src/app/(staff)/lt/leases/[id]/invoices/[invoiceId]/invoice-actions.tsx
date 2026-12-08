@@ -67,7 +67,7 @@ export function InvoiceActions({
           title="Send reminder"
           description={
             <>
-              Email {tenantName ?? "the primary tenant"} a reminder that {formatCents(invoice.balanceCents)} is due on {invoice.number}
+              Email {tenantName ?? "the tenant"} and any co-tenants a reminder that {formatCents(invoice.balanceCents)} is due on {invoice.number}
               {invoice.paymentLinkUrl ? ", with the payment link" : ""}? You can send one reminder per invoice each day.
             </>
           }

@@ -245,7 +245,7 @@ export function ReminderSettingsSheet({ settings, open, onOpenChange }: { settin
       open={open}
       onOpenChange={onOpenChange}
       title="Rent Reminders"
-      description="Emails to the primary tenant about open invoices"
+      description="Emails to everyone on the lease about open invoices"
       pending={pending}
       formError={errors.form}
       onSubmit={() => submit(() => saveReminderSettingsAction(v))}

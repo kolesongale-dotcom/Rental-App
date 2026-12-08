@@ -1,6 +1,9 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074). Next: co-tenants, staff emails, email setup, Railway.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075). Next: staff emails, email setup, Railway.
+
+### Co-tenants (2026-12-08)
+- Rent reminders to everyone on the lease (`src/server/lt/reminders.ts`). Checked: `tests/integration/co-tenant-reminders.test.ts` (2).
 
 ### Unpaid short-term holds (2026-12-08)
 - `releaseUnpaidStays` in `src/server/st/booking.ts` (run by the `stays` job), listing setting, migration `20261208110000_release_unpaid_stays`. See D-074.

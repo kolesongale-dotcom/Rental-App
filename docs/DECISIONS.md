@@ -354,3 +354,9 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - The release time is fixed on the stay when it's booked, or when a request is accepted (acceptance also restarts the payment clock, as the checkout page already promised). Stays booked before this change have none and are never released automatically.
 - The 15-minute stays job cancels a confirmed stay with **nothing** paid once its release time passes: reason "No payment was received by the payment deadline…", nights reopened, unsigned agreement voided, expected deposit and turnover clean cancelled, guest emailed. No fee. A stay with any payment recorded is left to staff.
 - Guests are told up front: on the checkout page, in the booking/acceptance email and in the payment reminder. Staff see the release time on the reservation.
+
+## The owner's requests, 4: co-tenants (2026-12-08)
+
+**D-075 · Co-tenants are the household on one lease; they get the rent emails.**
+- Everyone on one lease is one household: the primary tenant plus co-tenants (already labelled that way on the lease, and each can use the tenant portal for that lease). Separate units are separate leases, each with its own tenants; one active lease per unit and the unit's capacity were already enforced.
+- Rent reminders (automatic and *Send Reminder*) and late-fee notices (D-073) now go to everyone on the lease with an email address, logged once per person. The primary tenant's reminder log keys are unchanged, so nothing already sent is repeated.

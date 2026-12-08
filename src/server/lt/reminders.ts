@@ -18,7 +18,7 @@ import { fullName } from "./tenants";
 /**
  * Rent reminders by email (adapted from OpenKOS SendRentReminders /
  * PaymentReminderScheduler, Apache-2.0; WhatsApp replaced by email, brief §25).
- * The daily job emails the primary tenant N days before the due date, on the
+ * The daily job emails everyone on the lease (primary tenant and co-tenants, D-075) N days before the due date, on the
  * due date and on each listed day after it. A ReminderLog row with a unique
  * key is written before sending, so a second run (or a second runner) never
  * sends the same reminder twice.
@@ -31,7 +31,7 @@ const invoiceInclude = {
       status: true,
       unit: { select: { name: true } },
       property: { select: { name: true } },
-      tenants: { where: { isPrimary: true }, select: { tenant: { select: { firstName: true, lastName: true, email: true } } } },
+      tenants: { orderBy: { isPrimary: "desc" }, select: { tenantId: true, isPrimary: true, tenant: { select: { firstName: true, lastName: true, email: true } } } },
     },
   },
 } as const;
@@ -50,13 +50,20 @@ type InvoiceForReminder = {
   lease: {
     unit: { name: string };
     property: { name: string };
-    tenants: { tenant: { firstName: string; lastName: string; email: string | null } }[];
+    tenants: { tenantId: string; isPrimary: boolean; tenant: { firstName: string; lastName: string; email: string | null } }[];
   };
 };
 
-function message(company: Company, inv: InvoiceForReminder, kind: RentReminderKind) {
-  const tenant = inv.lease.tenants[0]?.tenant;
-  if (!tenant?.email) return null;
+/** One email per person on the lease with an address; the primary tenant's log key has no suffix (as before D-075). */
+function messages(company: Company, inv: InvoiceForReminder, kind: RentReminderKind) {
+  return inv.lease.tenants.flatMap((t) => {
+    const m = message(company, inv, kind, t.tenant);
+    return m ? [{ mail: m, suffix: t.isPrimary ? "" : `:${t.tenantId}` }] : [];
+  });
+}
+
+function message(company: Company, inv: InvoiceForReminder, kind: RentReminderKind, tenant: { firstName: string; email: string | null }) {
+  if (!tenant.email) return null;
   const ps = fromDb(inv.periodStart);
   const pe = fromDb(inv.periodEnd);
   return rentReminderEmail({
@@ -124,15 +131,17 @@ export async function sendDueReminders(now = new Date()) {
     for (const inv of invoices) {
       const kind = reminderFor(fromDb(inv.dueDate), today, settings);
       if (!kind || inv.totalCents - inv.paidCents <= 0) continue;
-      const mail = message(c, inv, kind.type);
-      if (!mail) {
+      const mails = messages(c, inv, kind.type);
+      if (!mails.length) {
         noEmail++;
         continue;
       }
-      const r = await claimAndSend(inv, kind.type, `${inv.id}:${kind.type}:${kind.days}`, mail, null);
-      if (r.sent) {
-        sent++;
-        if (!r.delivered) failed++;
+      for (const { mail, suffix } of mails) {
+        const r = await claimAndSend(inv, kind.type, `${inv.id}:${kind.type}:${kind.days}${suffix}`, mail, null);
+        if (r.sent) {
+          sent++;
+          if (!r.delivered) failed++;
+        }
       }
     }
   }
@@ -151,9 +160,14 @@ export async function sendInvoiceReminder(ctx: StaffContext, invoiceId: string, 
   const today = await companyToday(ctx.companyId);
   const due = fromDb(inv.dueDate);
   const kind: RentReminderKind = due > today ? "upcoming" : due === today ? "due_today" : "overdue";
-  const mail = message(company, inv, kind);
-  if (!mail) throw new ValidationError(`${inv.lease.tenants[0] ? fullName(inv.lease.tenants[0].tenant) : "The primary tenant"} has no email address. Add one on their tenant page.`);
-  const r = await claimAndSend(inv, "manual", `${inv.id}:manual:${today}`, mail, ctx.userId);
+  const mails = messages(company, inv, kind);
+  if (!mails.length) {
+    const only = inv.lease.tenants.length === 1 ? inv.lease.tenants[0] : null;
+    throw new ValidationError(only ? `${fullName(only.tenant)} has no email address. Add one on their tenant page.` : "No one on this lease has an email address. Add one on a tenant page.");
+  }
+  const results = [];
+  for (const { mail, suffix } of mails) results.push({ to: mail.to, ...(await claimAndSend(inv, "manual", `${inv.id}:manual:${today}${suffix}`, mail, ctx.userId)) });
+  const r = { sent: results.some((x) => x.sent), delivered: results.filter((x) => x.sent).every((x) => x.delivered) };
   if (!r.sent) throw new ValidationError("A reminder for this invoice was already sent today.");
   await audit({
     action: "reminders.send",
@@ -166,7 +180,7 @@ export async function sendInvoiceReminder(ctx: StaffContext, invoiceId: string, 
     ip,
   });
   if (!r.delivered) throw new ValidationError("The email could not be sent. Check the mail settings and try again tomorrow.");
-  return { to: mail.to };
+  return { to: results.filter((x) => x.sent).map((x) => x.to).join(", ") };
 }
 
 /** Reminder history for an invoice page. */

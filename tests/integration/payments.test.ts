@@ -239,7 +239,7 @@ describe("rent reminders", () => {
     // Lease A's primary tenant has an email, so remove it to check the message.
     await db.tenant.updateMany({ where: { firstName: "Paula" }, data: { email: null } });
     const open = (await inv(leaseA)).find((i) => i.status !== "paid");
-    if (open) await expect(sendInvoiceReminder(owner, open.id)).rejects.toThrow(/no email address/);
+    if (open) await expect(sendInvoiceReminder(owner, open.id)).rejects.toThrow(/(no|an) email address/);
     const paid = (await inv(leaseA)).find((i) => i.status === "paid")!;
     await expect(sendInvoiceReminder(owner, paid.id)).rejects.toThrow(/nothing left to pay/);
   });
