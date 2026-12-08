@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
-import { Bell, Building, Check, ChevronDown, LogOut, Menu, Palette, Shield, User } from "lucide-react";
+import { Building, Check, ChevronDown, LogOut, Menu, Palette, Shield, User } from "lucide-react";
 import { AppLogo } from "@/components/app/app-logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -15,11 +15,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { initials } from "@/components/shared/format";
 import { cn } from "@/lib/utils";
 import { logoutAction } from "@/app/(auth)/actions";
+import { NotificationsBell } from "@/components/notices/notifications-bell";
 import { setPropertyFilterAction } from "@/app/(staff)/actions";
 
 export type ModuleLink = { key: "lt" | "st" | "admin"; label: string; href: string };
@@ -131,30 +131,16 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
   );
 }
 
-function NotificationsBell() {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-9" aria-label="Notifications">
-          <Bell className="size-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-0">
-        <div className="border-b px-4 py-3 text-sm font-medium">Notifications</div>
-        <p className="px-4 py-6 text-center text-sm text-muted-foreground">You&apos;re all caught up.</p>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /** Shared landlord top bar (DECISIONS D-007, Option A neutral). Same look in every module. */
 export function TopBar({
   user,
   modules,
   properties,
   selectedPropertyId,
+  unread = 0,
 }: {
   user: { name: string; email: string };
+  unread?: number;
   modules: ModuleLink[];
   properties: PropertyOption[];
   selectedPropertyId: string | null;
@@ -240,7 +226,7 @@ export function TopBar({
         )}
 
         <div className="ml-auto flex items-center gap-1">
-          <NotificationsBell />
+          <NotificationsBell initialUnread={unread} />
           <UserMenu user={user} />
         </div>
       </div>

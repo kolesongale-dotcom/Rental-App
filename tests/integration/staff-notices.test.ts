@@ -31,9 +31,13 @@ async function book(slug: string, offset: number) {
   return reserve(token, { firstName: "Nia", lastName: "Notice", email: `nia${offset}@example.com`, acceptTerms: true }, ip());
 }
 
+const ALL = ["new_booking", "guest_message", "tenant_payment", "repair_request", "urgent_repair"] as const;
+
 beforeAll(async () => {
   w = await buildWorld();
   ({ ctx: owner } = await signIn(w.owner.id));
+  // D-084: email is opt-in per kind; these tests are about the emails.
+  await db.user.updateMany({ where: { id: { in: [w.owner.id, w.managerA.id] } }, data: { emailNotices: [...ALL] } });
   await listingOn(w.propA.id, "notice-a");
   await listingOn(w.propB.id, "notice-b");
 });
@@ -58,7 +62,7 @@ describe("who gets them", () => {
     memoryOutbox.length = 0;
     await book("notice-a", 40);
     expect(sentTo("staff_new_booking")).not.toContain("owner@test.dev");
-    await db.user.update({ where: { id: w.owner.id }, data: { emailNotices: ["new_booking", "guest_message", "tenant_payment", "repair_request"] } });
+    await db.user.update({ where: { id: w.owner.id }, data: { emailNotices: [...ALL] } });
   });
 });
 
@@ -82,7 +86,7 @@ describe("events", () => {
     expect(sentTo("staff_tenant_payment")).toEqual(expect.arrayContaining(["manager@test.dev", "owner@test.dev"]));
     expect(memoryOutbox.find((m) => m.template === "staff_tenant_payment")?.subject).toBe("Payment reported: $250.00 from Tia Tenant");
     await openRequest(tc, { leaseId, title: "Kitchen sink leaks", description: "Under the cabinet.", urgent: "true" }, []);
-    const repair = memoryOutbox.find((m) => m.template === "staff_repair_request");
+    const repair = memoryOutbox.find((m) => m.template === "staff_urgent_repair");
     expect(repair?.subject).toBe("Urgent repair request: Kitchen sink leaks");
     expect(repair?.text).toMatch(/\/lt\/maintenance\//);
   });

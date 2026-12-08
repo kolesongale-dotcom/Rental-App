@@ -347,7 +347,7 @@ export async function openRequest(t: TenantContext, input: z.input<typeof reques
   await notifyStaff({
     companyId: t.companyId,
     propertyId: lease.propertyId,
-    kind: "repair_request",
+    kind: d.urgent === "true" ? "urgent_repair" : "repair_request",
     subject: `${d.urgent === "true" ? "Urgent repair request" : "Repair request"}: ${d.title}`,
     lines: [`${who ? `${who.firstName} ${who.lastName}` : "A tenant"} sent a repair request${ups.length ? ` with ${ups.length} ${ups.length === 1 ? "photo" : "photos"}` : ""}:`, d.title, ...(d.description ? [d.description.length > 500 ? `${d.description.slice(0, 500)}…` : d.description] : [])],
     path: `/lt/maintenance/${ticket.id}`,

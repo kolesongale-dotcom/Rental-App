@@ -58,7 +58,7 @@ type InvoiceForReminder = {
 function messages(company: Company, inv: InvoiceForReminder, kind: RentReminderKind) {
   return inv.lease.tenants.flatMap((t) => {
     const m = message(company, inv, kind, t.tenant);
-    return m ? [{ mail: m, suffix: t.isPrimary ? "" : `:${t.tenantId}` }] : [];
+    return m ? [{ mail: m, suffix: t.isPrimary ? "" : `:${t.tenantId}`, tenantId: t.tenantId }] : [];
   });
 }
 
@@ -90,17 +90,20 @@ async function claimAndSend(
   mail: NonNullable<ReturnType<typeof message>>,
   sentById: string | null,
   company: { id: string; hold: boolean },
+  tenantId?: string,
 ) {
+  // D-084: once it goes out, the tenant also sees it in the portal.
+  const copy = tenantId ? { tenantId, href: "/portal/billing" } : undefined;
   const claimed = await db.$executeRaw`
     INSERT INTO "ReminderLog" ("id", "leaseId", "invoiceId", "type", "dedupeKey", "toEmail", "sentById")
     VALUES (gen_random_uuid()::text, ${inv.leaseId}, ${inv.id}, ${type}::"ReminderType", ${dedupeKey}, ${mail.to}, ${sentById})
     ON CONFLICT ("dedupeKey") DO NOTHING`;
   if (claimed === 0) return { sent: false as const };
   if (company.hold) {
-    await holdMail(mail, company.id, dedupeKey);
+    await holdMail(mail, company.id, dedupeKey, copy);
     return { sent: true as const, delivered: true, held: true };
   }
-  const delivered = await sendMail(mail, { companyId: company.id });
+  const delivered = await sendMail(mail, { companyId: company.id, copy });
   if (delivered) await db.reminderLog.update({ where: { dedupeKey }, data: { delivered: true } });
   return { sent: true as const, delivered };
 }
@@ -142,8 +145,8 @@ export async function sendDueReminders(now = new Date()) {
         noEmail++;
         continue;
       }
-      for (const { mail, suffix } of mails) {
-        const r = await claimAndSend(inv, kind.type, `${inv.id}:${kind.type}:${kind.days}${suffix}`, mail, null, { id: c.id, hold: c.reviewReminders });
+      for (const { mail, suffix, tenantId } of mails) {
+        const r = await claimAndSend(inv, kind.type, `${inv.id}:${kind.type}:${kind.days}${suffix}`, mail, null, { id: c.id, hold: c.reviewReminders }, tenantId);
         if (r.sent && "held" in r) held++;
         else if (r.sent) {
           sent++;
@@ -173,7 +176,7 @@ export async function sendInvoiceReminder(ctx: StaffContext, invoiceId: string, 
     throw new ValidationError(only ? `${fullName(only.tenant)} has no email address. Add one on their tenant page.` : "No one on this lease has an email address. Add one on a tenant page.");
   }
   const results = [];
-  for (const { mail, suffix } of mails) results.push({ to: mail.to, ...(await claimAndSend(inv, "manual", `${inv.id}:manual:${today}${suffix}`, mail, ctx.userId, { id: ctx.companyId, hold: false })) });
+  for (const { mail, suffix, tenantId } of mails) results.push({ to: mail.to, ...(await claimAndSend(inv, "manual", `${inv.id}:manual:${today}${suffix}`, mail, ctx.userId, { id: ctx.companyId, hold: false }, tenantId)) });
   const r = { sent: results.some((x) => x.sent), delivered: results.filter((x) => x.sent).every((x) => x.delivered) };
   if (!r.sent) throw new ValidationError("A reminder for this invoice was already sent today.");
   await audit({

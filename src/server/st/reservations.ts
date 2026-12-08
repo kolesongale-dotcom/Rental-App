@@ -14,6 +14,7 @@ import { ValidationError } from "../errors";
 import { guestInput, loadPricedListing, paymentTerms, priceStay, reserveForOperator, sendStatusEmail, stayInput, tripUrl, type StayInput } from "./booking";
 import { NightsTakenError } from "./calendar";
 import { onStayClosed, onStayConfirmed } from "./stay-ops";
+import { notifyCancelled } from "./stay-notices";
 import { openTasks } from "./tasks";
 import { dollarsToCents, isOverlapError, listParams, optText, pageSlice, reqText, yesNo } from "./common";
 
@@ -275,6 +276,7 @@ export async function changeReservation(ctx: StaffContext, id: string, input: z.
   });
   const email = d.op === "approve" ? "approved" : d.op === "decline" ? "declined" : d.op === "cancel" && d.notifyGuest ? "cancelled" : null;
   if (email) await sendStatusEmail(id, email).catch(() => undefined);
+  if (d.op === "cancel") await notifyCancelled(id, `Cancelled by ${ctx.name}. Reason: ${d.reason}`, ctx.userId);
 }
 
 export async function updateReservationNotes(ctx: StaffContext, id: string, input: unknown, ip?: string) {
@@ -359,3 +361,4 @@ export async function keepReservationHold(ctx: StaffContext, id: string, ip?: st
   if (kept.count !== 1) throw new ValidationError("This stay changed a moment ago. Reload the page.");
   await audit({ action: "reservation.keep_hold", actorId: ctx.userId, companyId: ctx.companyId, targetType: "Reservation", targetId: r.id, propertyId: r.propertyId, meta: { code: r.confirmationCode, releaseUnpaidAt: r.releaseUnpaidAt.toISOString() }, ip });
 }
+

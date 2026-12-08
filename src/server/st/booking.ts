@@ -18,6 +18,7 @@ import { usPhone } from "../lt/tenants";
 import { holdNights } from "./calendar";
 import { onStayClosed, onStayConfirmed, sweepStayOps } from "./stay-ops";
 import { optText, wholeNumber } from "./common";
+import { notifyCancelled } from "./stay-notices";
 
 /**
  * Quotes and reservations, shared by staff bookings and the guest site. Adapted from
@@ -425,7 +426,7 @@ export async function sendBookingEmail(reservationId: string) {
       tripUrl: tripUrl(r.id),
       sign: sign || site,
     }),
-    { companyId: r.companyId },
+    { companyId: r.companyId, copy: { reservationId: r.id } },
   );
 }
 
@@ -452,7 +453,7 @@ export async function sendStatusEmail(reservationId: string, kind: "approved" | 
       tripUrl: tripUrl(r.id),
       sign: sign || site,
     }),
-    { companyId: r.companyId },
+    { companyId: r.companyId, copy: { reservationId: r.id } },
   );
 }
 
@@ -506,6 +507,7 @@ export async function releaseUnpaidStays(now = new Date()) {
     if (!done) continue;
     released++;
     await sendStatusEmail(r.id, "cancelled").catch(() => undefined);
+    await notifyCancelled(r.id, "Released automatically: nothing was paid by the payment deadline.", null);
   }
   return released;
 }

@@ -211,3 +211,14 @@ export function staffNoticeEmail(opts: { to: string; name: string; template: str
     html: layout(opts.subject, p(`Hi ${opts.name},`) + opts.lines.map(p).join("") + button(opts.url, opts.action) + p(footer)),
   };
 }
+
+/** A notice to a tenant (D-084): payment reviewed, repair update, late fee, lease ending. Links to the portal. */
+export function tenantNoticeEmail(opts: { to: string; firstName: string; template: string; subject: string; lines: string[]; url: string; action: string; sign: string }): MailMessage {
+  return {
+    template: opts.template,
+    to: opts.to,
+    subject: opts.subject,
+    text: [`Hi ${opts.firstName},`, ...opts.lines, `${opts.action}: ${opts.url}`, opts.sign].join("\n\n") + "\n",
+    html: layout(opts.subject, p(`Hi ${opts.firstName},`) + opts.lines.map(p).join("") + button(opts.url, opts.action) + p(opts.sign)),
+  };
+}

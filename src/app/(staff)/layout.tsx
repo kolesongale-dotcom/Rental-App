@@ -5,6 +5,7 @@ import { switcherProperties } from "@/server/portfolio";
 import { selectedPropertyId } from "@/lib/property-filter";
 import { TopBar, type ModuleLink } from "@/components/shell/top-bar";
 import { canOpenModule } from "@/components/shell/nav-config";
+import { staffUnread } from "@/server/inbox";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
   if (canOpenModule(ctx.permissions, "admin", canUseModule(ctx, "admin"))) modules.push({ key: "admin", label: "Admin", href: "/admin" });
   const properties = ctx.permissions.has("properties.view") ? await switcherProperties(ctx) : [];
   const selected = await selectedPropertyId(ctx);
+  const unread = await staffUnread(ctx);
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -30,6 +32,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
         modules={modules}
         properties={properties}
         selectedPropertyId={selected}
+        unread={unread}
       />
       <div className="flex flex-1 flex-col">{children}</div>
     </div>

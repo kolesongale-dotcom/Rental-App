@@ -162,6 +162,8 @@ export const GLOBAL_MODELS = [
   "TenantAccount",
   "TenantSession",
   "TenantToken",
+  // D-084: each notice belongs to one person; src/server/inbox.ts reads them by userId, tenantId or stay only.
+  "Notification",
 ] as const;
 
 export function isScopedModel(model: string): model is ScopedModel {

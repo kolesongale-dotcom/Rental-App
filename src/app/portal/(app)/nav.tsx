@@ -10,9 +10,10 @@ const ITEMS = [
   { href: "/portal/lease", label: "Lease" },
   { href: "/portal/maintenance", label: "Repairs" },
   { href: "/portal/documents", label: "Documents" },
+  { href: "/portal/notifications", label: "Notifications" },
 ];
 
-export function PortalNav() {
+export function PortalNav({ unread = 0 }: { unread?: number }) {
   const path = usePathname();
   return (
     <nav aria-label="Portal" className="mx-auto w-full max-w-5xl overflow-x-auto px-4">
@@ -30,6 +31,12 @@ export function PortalNav() {
                 )}
               >
                 {i.label}
+                {i.href === "/portal/notifications" && unread > 0 && (
+                  <span className="ml-1.5 rounded-full bg-primary px-1.5 text-[11px] leading-5 font-semibold text-primary-foreground tabular-nums">
+                    {unread > 99 ? "99+" : unread}
+                    <span className="sr-only"> unread</span>
+                  </span>
+                )}
               </Link>
             </li>
           );

@@ -4,10 +4,12 @@ import { requireTenant } from "@/lib/auth/tenant-session";
 import { Button } from "@/components/ui/button";
 import { portalLogoutAction } from "../actions";
 import { PortalNav } from "./nav";
+import { tenantUnread } from "@/server/inbox";
 
 // Adapted from OpenKOS (Apache-2.0): tenant portal shell. Its own header and nav; nothing from the staff shell.
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const t = await requireTenant();
+  const unread = await tenantUnread(t);
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="border-b bg-card">
@@ -22,7 +24,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
             </Button>
           </form>
         </div>
-        <PortalNav />
+        <PortalNav unread={unread} />
       </header>
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 py-6">{children}</main>
     </div>

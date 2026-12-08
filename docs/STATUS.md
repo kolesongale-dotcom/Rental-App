@@ -2,6 +2,9 @@
 
 ## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Next: try it on Railway with the owner; multiple roles per user is deferred.
 
+### In-app notifications (2026-12-08)
+- Migrations `20261208155900_staff_notice_kinds` and `20261208160000_notifications`; `src/server/notify-staff.ts` (staff and tenant notices), `src/server/notices-job.ts` (hourly `notices` job), `src/server/inbox.ts`, copies in `src/lib/mail/index.ts`; the staff bell and `/notifications`, My Account → Notifications, portal → Notifications, and the trip page (D-084). Checked: 14 tests in `tests/integration/notifications.test.ts` (with the copies switched off, 4 fail); `staff-notices.test.ts` now opts in to the emails it tests. Production build passes. Not yet looked at in a browser.
+
 ### Keep an unpaid hold (2026-12-08)
 - `keepReservationHold` in `src/server/st/reservations.ts`, the Keep this hold button on the reservation page (D-083). Checked: 4 tests in `tests/integration/release-unpaid.test.ts`.
 

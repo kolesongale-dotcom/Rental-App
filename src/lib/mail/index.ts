@@ -78,24 +78,80 @@ function driver(): MailDriver {
   }
 }
 
+/** D-084: an email to a tenant or a guest's stay also lands in the app once it is sent. */
+export type MailCopy = { tenantId: string; href?: string } | { reservationId: string; href?: string };
+type Copy = { companyId: string | null; tenantId: string | null; reservationId: string | null; href: string | null };
+
+const copyColumns = (c?: MailCopy) => ({
+  copyTenantId: c && "tenantId" in c ? c.tenantId : null,
+  copyReservationId: c && "reservationId" in c ? c.reservationId : null,
+  copyHref: c?.href ?? null,
+});
+
 /**
  * Send one email and record it in OutboundEmail (subject and status only,
  * never the body, because bodies carry one-time links).
  */
-export async function sendMail(message: MailMessage, opts: { companyId?: string | null } = {}): Promise<boolean> {
+export async function sendMail(message: MailMessage, opts: { companyId?: string | null; copy?: MailCopy } = {}): Promise<boolean> {
   const d = driver();
   const row = await db.outboundEmail.create({
-    data: { companyId: opts.companyId ?? null, to: message.to, subject: message.subject, template: message.template, driver: d.name },
+    data: { companyId: opts.companyId ?? null, to: message.to, subject: message.subject, template: message.template, driver: d.name, ...copyColumns(opts.copy) },
   });
-  return deliver(row.id, message);
+  const c = copyColumns(opts.copy);
+  return deliver(row.id, message, undefined, { companyId: opts.companyId ?? null, tenantId: c.copyTenantId, reservationId: c.copyReservationId, href: c.copyHref });
 }
 
-async function deliver(rowId: string, message: MailMessage, decidedById?: string): Promise<boolean> {
+/**
+ * The email as an in-app notice: no greeting and no links (they can carry secrets), and
+ * "the button below" points back at the email.
+ */
+export function inAppText(text: string) {
+  return text
+    .trim()
+    .split(/\n{2,}/)
+    .filter((para, i) => !(i === 0 && /^Hi .*,$/.test(para.trim())))
+    .map((para) =>
+      para
+        .replace(/https?:\/\/\S+/g, "")
+        .replace(/ (with|use) the (link|button) below\./gi, " $1 the $2 in the email.")
+        .replace(/Use the button below\./g, "Use the button in the email.")
+        .split("\n")
+        .map((l) => l.trimEnd())
+        .filter((l) => l && !/:$/.test(l))
+        .join("\n"),
+    )
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+async function saveCopy(c: Copy, message: MailMessage) {
+  if (!c.companyId || (!c.tenantId && !c.reservationId)) return;
+  try {
+    await db.notification.create({
+      data: {
+        companyId: c.companyId,
+        audience: c.tenantId ? "tenant" : "guest",
+        tenantId: c.tenantId,
+        reservationId: c.tenantId ? null : c.reservationId,
+        kind: `email_${message.template}`,
+        title: message.subject,
+        body: inAppText(message.text),
+        href: c.href,
+        emailed: true,
+      },
+    });
+  } catch (e) {
+    console.error("[mail] in-app copy failed", e);
+  }
+}
+
+async function deliver(rowId: string, message: MailMessage, decidedById?: string, copy?: Copy): Promise<boolean> {
   const d = driver();
   const row = { id: rowId };
   try {
     await d.send(message, env().MAIL_FROM, env().MAIL_REPLY_TO || undefined);
     await db.outboundEmail.update({ where: { id: row.id }, data: { status: "sent", sentAt: new Date(), driver: d.name, heldText: null, heldHtml: null, ...(decidedById ? { decidedById } : {}) } });
+    if (copy) await saveCopy(copy, message);
     return true;
   } catch (err) {
     await db.outboundEmail.update({
@@ -103,14 +159,34 @@ async function deliver(rowId: string, message: MailMessage, decidedById?: string
       data: { status: "failed", driver: d.name, heldText: null, heldHtml: null, error: String(err instanceof Error ? err.message : err).slice(0, 500), ...(decidedById ? { decidedById } : {}) },
     });
     console.error("sendMail failed", err);
+    if (copy?.companyId) await mailFailed(copy.companyId, rowId, message);
     return false;
   }
 }
 
+/** D-084: tell staff an email didn't go (in the app only, so this never loops). */
+async function mailFailed(companyId: string, rowId: string, message: MailMessage) {
+  try {
+    const { notifyStaff } = await import("@/server/notify-staff");
+    await notifyStaff({
+      companyId,
+      propertyId: null,
+      kind: "email_failed",
+      subject: `An email couldn't be sent to ${message.to}`,
+      lines: [`"${message.subject}" didn't go out. The reason is in Admin → Email, in the log.`],
+      path: "/admin/email",
+      action: "Open Admin → Email",
+      dedupeKey: `email_failed:${rowId}`,
+    });
+  } catch (e) {
+    console.error("[mail] failure notice", e);
+  }
+}
+
 /** Keep an email in the Outbox for staff to review (D-077). Nothing is sent yet. */
-export async function holdMail(message: MailMessage, companyId: string, reminderKey?: string) {
+export async function holdMail(message: MailMessage, companyId: string, reminderKey?: string, copy?: MailCopy) {
   const row = await db.outboundEmail.create({
-    data: { companyId, reminderKey: reminderKey ?? null, to: message.to, subject: message.subject, template: message.template, driver: driver().name, status: "held", heldText: message.text, heldHtml: message.html },
+    data: { companyId, reminderKey: reminderKey ?? null, to: message.to, subject: message.subject, template: message.template, driver: driver().name, status: "held", heldText: message.text, heldHtml: message.html, ...copyColumns(copy) },
     select: { id: true },
   });
   return row.id;
@@ -127,7 +203,12 @@ export async function sendHeldMail(id: string, companyId: string, by: string, ed
   if (claimed.count !== 1) return null;
   const text = edit?.text ?? row.heldText ?? "";
   const html = edit ? plainHtml(text) : (row.heldHtml ?? plainHtml(text));
-  const ok = await deliver(id, { to: row.to, subject: edit?.subject ?? row.subject, template: row.template, text, html }, by);
+  const ok = await deliver(id, { to: row.to, subject: edit?.subject ?? row.subject, template: row.template, text, html }, by, {
+    companyId: row.companyId,
+    tenantId: row.copyTenantId,
+    reservationId: row.copyReservationId,
+    href: row.copyHref,
+  });
   if (ok && row.reminderKey) await db.reminderLog.updateMany({ where: { dedupeKey: row.reminderKey }, data: { delivered: true } });
   return ok;
 }

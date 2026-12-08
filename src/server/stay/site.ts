@@ -17,6 +17,7 @@ import { checkoutInput, checkStayDates, createQuote, loadPricedListing, nightsFr
 import { NightsTakenError } from "../st/calendar";
 import { isOverlapError } from "../st/common";
 import { notifyStaff } from "../notify-staff";
+import { tripNotices } from "../inbox";
 import { formatCents } from "@/lib/money";
 
 /**
@@ -221,7 +222,11 @@ export async function getTrip(token: string) {
   // The street address is shown once the stay is confirmed.
   const showAddress = status === "confirmed" || status === "in_stay" || status === "completed";
   const nightsLines = r.lines.filter((l) => l.kind === "night");
+  // D-084: copies of the emails sent about this stay; opening the trip page counts as reading them.
+  const updates = await tripNotices(r.id);
+  if (updates.some((u) => !u.read)) await db.notification.updateMany({ where: { reservationId: r.id, audience: "guest", readAt: null }, data: { readAt: new Date() } });
   return {
+    updates,
     code: r.confirmationCode,
     status,
     checkIn: fromDb(r.checkIn),

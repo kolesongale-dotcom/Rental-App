@@ -7,6 +7,8 @@ import { audit } from "@/lib/audit";
 import { getStaffContext, revokeUserSessions } from "@/lib/auth/session";
 import { requestMeta } from "@/lib/request";
 import { changePassword } from "@/server/auth";
+import { STAFF_NOTICES } from "@/server/notify-staff";
+import type { StaffNotice } from "@/generated/prisma/client";
 import { fieldErrors, newPasswordSchema, type FormState } from "@/server/validation";
 
 const profileSchema = z.object({
@@ -51,13 +53,14 @@ export async function signOutOtherSessionsAction(): Promise<FormState> {
   return { ok: true, message: "Signed out of all other devices." };
 }
 
-const NOTICES = ["new_booking", "guest_message", "tenant_payment", "repair_request"] as const;
-
-/** My Account → Notifications (D-076): which staff emails this person gets. */
+/** My Account → Notifications (D-076, D-084): which notices are also emailed. Kinds the role can't get are kept as they were. */
 export async function updateNotificationsAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const ctx = await getStaffContext();
   if (!ctx) return { errors: { form: "Please sign in." } };
-  const on = NOTICES.filter((k) => fd.get(k) === "on");
+  const kinds = (Object.keys(STAFF_NOTICES) as StaffNotice[]).filter((k) => STAFF_NOTICES[k].emailable !== false);
+  const shown = kinds.filter((k) => STAFF_NOTICES[k].permissions.some((p) => ctx.permissions.has(p)));
+  const before = (await db.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { emailNotices: true } })).emailNotices;
+  const on = [...before.filter((k) => !shown.includes(k)), ...shown.filter((k) => fd.get(k) === "on")];
   await db.user.update({ where: { id: ctx.userId }, data: { emailNotices: on } });
   const { ip } = await requestMeta();
   await audit({ action: "me.notifications", actorId: ctx.userId, companyId: ctx.companyId, meta: { on }, ip });

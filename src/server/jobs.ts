@@ -5,6 +5,7 @@ import { sendDueReminders } from "./lt/reminders";
 import { chargeLateFees } from "./lt/late-fees";
 import { generateRecurringExpenses } from "./lt/expenses";
 import { runStayJobs } from "./st/booking";
+import { runNoticeJob } from "./notices-job";
 
 /**
  * Scheduled jobs. Each takes a Postgres advisory lock so two runners (cron
@@ -36,6 +37,8 @@ export const JOBS = {
   /** Every 15 minutes: expire old stay quotes; one reminder per confirmed stay whose payment is past due (D-022);
    *  give confirmed stays anything they are missing (agreement, deposit record, turnover clean) and tidy closed ones (D-065..D-067). */
   stays: async () => runStayJobs(),
+  /** In-app notices on a schedule (D-084): late rent, leases ending, holds about to release, deposits, unsigned agreements, the Outbox, and Wednesday's weekly report. Each is keyed, so hourly runs never repeat one. */
+  notices: async () => runNoticeJob(),
 } as const;
 
 export type JobName = keyof typeof JOBS;

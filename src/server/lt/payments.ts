@@ -5,8 +5,9 @@ import { authorize, canProperty } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
-import { fromDb, isISODate, startOfMonth, toDb } from "@/lib/dates";
-import { parseDollars } from "@/lib/money";
+import { formatISODate, fromDb, isISODate, startOfMonth, toDb } from "@/lib/dates";
+import { formatCents, parseDollars } from "@/lib/money";
+import { leaseTenantIds, notifyTenants } from "../notify-staff";
 import { allocatePayment, PAYMENT_METHODS, type OpenInvoice } from "@/lib/payments/allocate";
 import type { PaymentStatus, Prisma } from "@/generated/prisma/client";
 import { companyToday, nextNumber } from "../company";
@@ -183,6 +184,20 @@ export async function recordPayment(
     meta: { number: result.number, amountCents: d.amount, method: d.method, status, allocations: result.allocations },
     ip,
   });
+  // D-084: a payment staff record counts at once; the tenant hears it was received.
+  if (status === "confirmed" && tenantId) {
+    await notifyTenants({
+      companyId: ctx.companyId,
+      propertyId: lease.propertyId,
+      tenantIds: [tenantId],
+      kind: "payment_confirmed",
+      subject: `Payment received: ${formatCents(d.amount)}`,
+      lines: [`We received your payment of ${formatCents(d.amount)} on ${formatISODate(d.receivedOn)} (receipt ${result.number}). Thank you!`],
+      path: "/portal/billing",
+      action: "See your billing",
+      dedupeKey: `payment_confirmed:${result.id}`,
+    });
+  }
   return { id: result.id, number: result.number };
 }
 
@@ -200,7 +215,7 @@ export const verifyInput = z
 export async function verifyPayment(ctx: StaffContext, id: string, input: z.input<typeof verifyInput>, ip?: string) {
   const d = verifyInput.parse(input);
   const sdb = scopedDb(ctx);
-  const p = await sdb.payment.findFirst({ where: { id }, select: { propertyId: true, leaseId: true, number: true } });
+  const p = await sdb.payment.findFirst({ where: { id }, select: { propertyId: true, leaseId: true, number: true, tenantId: true, amountCents: true, receivedOn: true } });
   if (!p) throw new NotFoundError();
   authorize(ctx, "payments.verify", { propertyId: p.propertyId });
   await sdb.$transaction(async (stx) => {
@@ -231,6 +246,23 @@ export async function verifyPayment(ctx: StaffContext, id: string, input: z.inpu
     propertyId: p.propertyId,
     meta: { number: p.number, reason: d.reason },
     ip,
+  });
+  // D-084: tell the tenant how their report was reviewed.
+  const amount = formatCents(p.amountCents);
+  const on = formatISODate(fromDb(p.receivedOn));
+  await notifyTenants({
+    companyId: ctx.companyId,
+    propertyId: p.propertyId,
+    tenantIds: p.tenantId ? [p.tenantId] : await leaseTenantIds(p.leaseId),
+    kind: d.decision === "confirm" ? "payment_confirmed" : "payment_questioned",
+    subject: d.decision === "confirm" ? `Payment confirmed: ${amount}` : `We couldn't confirm your payment of ${amount}`,
+    lines:
+      d.decision === "confirm"
+        ? [`Your payment of ${amount} from ${on} (${p.number}) is confirmed and counted toward your rent. Thank you!`]
+        : [`We couldn't confirm the payment of ${amount} you reported for ${on} (${p.number}).`, `Reason: ${d.reason}`, "Please get in touch with us, or report it again with the right details."],
+    path: "/portal/billing",
+    action: "See your billing",
+    dedupeKey: `payment_reviewed:${id}`,
   });
 }
 

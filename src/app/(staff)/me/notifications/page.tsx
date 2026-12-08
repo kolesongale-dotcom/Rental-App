@@ -2,22 +2,28 @@ import type { Metadata } from "next";
 import { requireStaff } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { Heading } from "@/components/shared/heading";
-import { NOTICE_LABELS, NOTICE_PERMISSION } from "@/server/notify-staff";
+import { emailConnected, STAFF_NOTICES } from "@/server/notify-staff";
 import { NotificationsForm } from "./form";
 
 export const metadata: Metadata = { title: "Notifications" };
 
-// D-076: only the emails this person's role could receive are listed.
+// D-084: every notice shows under the bell; this page picks which are also emailed.
+// Only the notices this person's role can get are listed.
 export default async function NotificationsPage() {
   const ctx = await requireStaff();
   const u = await db.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { emailNotices: true } });
-  const items = (Object.keys(NOTICE_LABELS) as (keyof typeof NOTICE_LABELS)[])
-    .filter((k) => ctx.permissions.has(NOTICE_PERMISSION[k]))
-    .map((k) => ({ key: k, ...NOTICE_LABELS[k], on: u.emailNotices.includes(k) }));
+  const items = (Object.keys(STAFF_NOTICES) as (keyof typeof STAFF_NOTICES)[])
+    .filter((k) => STAFF_NOTICES[k].permissions.some((p) => ctx.permissions.has(p)))
+    .map((k) => ({ key: k, title: STAFF_NOTICES[k].title, hint: STAFF_NOTICES[k].hint, on: u.emailNotices.includes(k), emailable: STAFF_NOTICES[k].emailable !== false }));
+  const connected = emailConnected();
   return (
     <div className="space-y-6">
-      <Heading variant="small" title="Notifications" description={`Emails sent to ${ctx.email}`} />
-      {items.length ? <NotificationsForm items={items} /> : <p className="text-sm text-muted-foreground">Your role doesn&apos;t get any notification emails.</p>}
+      <Heading
+        variant="small"
+        title="Notifications"
+        description={connected ? `Everything below shows under the bell. Tick the ones you also want emailed to ${ctx.email}.` : "Everything below shows under the bell. Email isn't set up yet, so for now nothing is emailed."}
+      />
+      {items.length ? <NotificationsForm items={items} emailOn={connected} /> : <p className="text-sm text-muted-foreground">Your role doesn&apos;t get any notifications.</p>}
     </div>
   );
 }

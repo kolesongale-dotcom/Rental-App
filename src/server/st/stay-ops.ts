@@ -18,6 +18,7 @@ import { companyToday } from "../company";
 import { ValidationError } from "../errors";
 import { dollarsToCents, optText } from "./common";
 import { agreementFor, readStoredFile } from "../agreements";
+import { notifyStaff } from "../notify-staff";
 
 /**
  * What follows a stay's status (D-065, D-066, D-067):
@@ -161,7 +162,7 @@ export async function sweepStayOps() {
 
 async function tripReservation(token: string) {
   if (!/^[\w-]{20,100}$/.test(token)) return null;
-  return db.reservation.findUnique({ where: { tripTokenHash: hashToken(token) }, select: { id: true, companyId: true, propertyId: true, status: true, confirmationCode: true, guest: { select: { firstName: true, lastName: true } } } });
+  return db.reservation.findUnique({ where: { tripTokenHash: hashToken(token) }, select: { id: true, companyId: true, propertyId: true, status: true, confirmationCode: true, guest: { select: { firstName: true, lastName: true } }, listing: { select: { title: true } } } });
 }
 
 export async function getTripAgreement(token: string) {
@@ -205,6 +206,16 @@ export async function signAgreement(token: string, input: z.input<typeof signInp
     });
     if (signed.count !== 1) throw new ValidationError("This agreement changed or is already signed. Reload the page.");
     await audit({ action: "agreement.sign", companyId: r.companyId, targetType: "Reservation", targetId: r.id, propertyId: r.propertyId, meta: { code: r.confirmationCode, version: d.version }, ip: meta.ip ?? undefined }, tx);
+  });
+  await notifyStaff({
+    companyId: r.companyId,
+    propertyId: r.propertyId,
+    kind: "agreement_status",
+    subject: `Agreement signed: ${r.guest.firstName} ${r.guest.lastName} (${r.listing.title})`,
+    lines: [`${r.guest.firstName} ${r.guest.lastName} signed the rental agreement for stay ${r.confirmationCode} as "${d.signerName}".`],
+    path: `/st/reservations/${r.id}`,
+    action: "Open the reservation",
+    dedupeKey: `agreement_signed:${r.id}:${d.version}`,
   });
 }
 

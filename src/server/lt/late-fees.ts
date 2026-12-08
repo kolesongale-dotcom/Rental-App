@@ -14,6 +14,7 @@ import { companyToday } from "../company";
 import { ValidationError } from "../errors";
 import { refreshInvoice } from "./invoice-engine";
 import { WAIVE_REASON } from "@/lib/late-fee-labels";
+import { notifyStaff, notifyTenants } from "../notify-staff";
 
 /**
  * Late fees on long-term rent (D-073). The owner sets a company rule (none, a flat amount, or a
@@ -182,7 +183,7 @@ export async function chargeLateFees(now = new Date()) {
             ...RULE_SELECT,
             unit: { select: { name: true } },
             property: { select: { name: true } },
-            tenants: { orderBy: { isPrimary: "desc" }, select: { tenantId: true, tenant: { select: { firstName: true, email: true } } } },
+            tenants: { orderBy: { isPrimary: "desc" }, select: { tenantId: true, tenant: { select: { firstName: true, lastName: true, email: true } } } },
           },
         },
       },
@@ -208,9 +209,34 @@ export async function chargeLateFees(now = new Date()) {
       if (!added) continue;
       charged++;
       const balance = formatCents(inv.totalCents + fee - inv.paidCents);
+      const place = `${inv.lease.unit.name}, ${inv.lease.property.name}`;
+      const names = inv.lease.tenants.map((t) => `${t.tenant.firstName} ${t.tenant.lastName}`).join(", ");
+      await notifyStaff({
+        companyId: c.id,
+        propertyId: inv.propertyId,
+        kind: "late_fee_charged",
+        subject: `Late fee charged: ${formatCents(fee)} on ${inv.number} (${place})`,
+        lines: [`Rent on ${inv.number} for ${place} was due ${formatISODate(due)} and is still unpaid, so a late fee of ${formatCents(fee)} was added. ${names ? `Tenant: ${names}. ` : ""}Now due: ${balance}.`],
+        path: `/lt/leases/${inv.leaseId}/invoices/${inv.id}`,
+        action: "Open the invoice",
+        dedupeKey: `late_fee_charged:${inv.id}`,
+      });
       for (const t of inv.lease.tenants) {
         if (!t.tenant.email) {
           noEmail++;
+          // D-084: no address, so the portal is the only place they hear about it.
+          await notifyTenants({
+            companyId: c.id,
+            propertyId: inv.propertyId,
+            tenantIds: [t.tenantId],
+            kind: "late_fee",
+            subject: `Late fee added: ${formatCents(fee)} on invoice ${inv.number}`,
+            lines: [`Rent for ${place} was due on ${formatISODate(due)} and we haven't received it yet. A late fee of ${formatCents(fee)} has been added under your lease. Amount now due: ${balance}.`],
+            path: "/portal/billing",
+            action: "See your billing",
+            dedupeKey: `late_fee:${inv.id}`,
+            email: false,
+          });
           continue;
         }
         const mail = lateFeeNoticeEmail({
@@ -232,8 +258,9 @@ export async function chargeLateFees(now = new Date()) {
           VALUES (gen_random_uuid()::text, ${inv.leaseId}, ${inv.id}, 'late_fee'::"ReminderType", ${key}, ${mail.to})
           ON CONFLICT ("dedupeKey") DO NOTHING`;
         if (claimed === 0) continue;
-        if (c.reviewReminders) await holdMail(mail, c.id, key);
-        else if (await sendMail(mail, { companyId: c.id })) await db.reminderLog.update({ where: { dedupeKey: key }, data: { delivered: true } });
+        const copy = { tenantId: t.tenantId, href: "/portal/billing" };
+        if (c.reviewReminders) await holdMail(mail, c.id, key, copy);
+        else if (await sendMail(mail, { companyId: c.id, copy })) await db.reminderLog.update({ where: { dedupeKey: key }, data: { delivered: true } });
         notices++;
       }
     }

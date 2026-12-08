@@ -12,6 +12,7 @@ import { companyToday, nextNumber } from "../company";
 import { ValidationError } from "../errors";
 import { paginate, tableParams } from "../table";
 import { fullName } from "./tenants";
+import { notifyTenants } from "../notify-staff";
 
 /**
  * Maintenance tickets (adapted from OpenKOS MaintenanceTicketController,
@@ -178,7 +179,7 @@ export const statusInput = z
 export async function changeTicketStatus(ctx: StaffContext, id: string, input: z.input<typeof statusInput>, ip?: string) {
   const d = statusInput.parse(input);
   const sdb = scopedDb(ctx);
-  const t = await sdb.maintenanceTicket.findFirst({ where: { id, deletedAt: null }, select: { propertyId: true, reference: true } });
+  const t = await sdb.maintenanceTicket.findFirst({ where: { id, deletedAt: null }, select: { propertyId: true, reference: true, title: true, reportedByTenantId: true } });
   if (!t) throw new NotFoundError();
   authorize(ctx, "maintenance.update", { propertyId: t.propertyId });
   const released = await sdb.$transaction(async (stx) => {
@@ -212,6 +213,15 @@ export async function changeTicketStatus(ctx: StaffContext, id: string, input: z
     meta: { reference: t.reference, unitReleased: released?.status ?? null },
     ip,
   });
+  // D-084: the tenant who asked hears how it's going.
+  if (t.reportedByTenantId && d.status !== "reported") {
+    const copy = {
+      in_progress: { subject: `Repair started: ${t.title}`, lines: [`Work has started on your repair request "${t.title}" (${t.reference}).`] },
+      resolved: { subject: `Repair done: ${t.title}`, lines: [`Your repair request "${t.title}" (${t.reference}) is marked done.`, ...(d.resolutionNotes ? [`Notes: ${d.resolutionNotes}`] : []), "If something still isn't right, please send a new request."] },
+      cancelled: { subject: `Repair request closed: ${t.title}`, lines: [`Your repair request "${t.title}" (${t.reference}) was closed without a repair.`, ...(d.resolutionNotes ? [`Notes: ${d.resolutionNotes}`] : []), "Please get in touch if you have questions."] },
+    }[d.status];
+    await notifyTenants({ companyId: ctx.companyId, propertyId: t.propertyId, tenantIds: [t.reportedByTenantId], kind: "repair_update", ...copy, path: "/portal/maintenance", action: "See your requests", dedupeKey: `repair_update:${id}:${d.status}` });
+  }
   return { unitReleased: released };
 }
 

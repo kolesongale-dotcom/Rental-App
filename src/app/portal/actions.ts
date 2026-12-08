@@ -10,6 +10,7 @@ import { audit } from "@/lib/audit";
 import { toFormState } from "@/server/action-result";
 import { portalLogin, requestPortalReset, redeemPortalToken } from "@/server/portal/auth";
 import { openRequest, reportPayment } from "@/server/portal/data";
+import { tenantReadAll } from "@/server/inbox";
 import { emailSchema, fieldErrors, newPasswordSchema, type FormState } from "@/server/validation";
 
 /** Tenant portal actions. They read only the tenant cookie; a staff session is never used here. */
@@ -88,4 +89,12 @@ export async function openRequestAction(form: FormData) {
     if (!(form instanceof FormData)) throw new Error("Bad request");
     return (await openRequest(t, strings(form, ["photos"]) as never, form.getAll("photos"), ip)).id;
   });
+}
+
+/** D-084: the tenant opened Notifications. */
+export async function markNoticesSeenAction() {
+  const t = await getTenantContext();
+  if (!t) return;
+  await tenantReadAll(t);
+  revalidatePath("/portal", "layout");
 }

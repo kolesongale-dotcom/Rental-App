@@ -76,6 +76,7 @@ model Company {
   reservations         Reservation[]
   stayPayments         StayPayment[]
   conversations        Conversation[]
+  notifications        Notification[]
 }
 
 // ───────────────────────── Identity ─────────────────────────
@@ -86,11 +87,23 @@ enum UserStatus {
   disabled
 }
 
+/// Staff notices (D-076, D-084). Every one shows in the app; emailNotices says which are also emailed.
 enum StaffNotice {
   new_booking
   guest_message
   tenant_payment
   repair_request
+  urgent_repair
+  rent_overdue
+  late_fee_charged
+  lease_ending
+  booking_cancelled
+  hold_releasing
+  weekly_moves
+  deposit_to_settle
+  outbox_waiting
+  email_failed
+  agreement_status
 }
 
 model User {
@@ -103,8 +116,8 @@ model User {
   lastLoginAt      DateTime?
   failedLoginCount Int           @default(0)
   lockedUntil      DateTime?
-  /// Which staff emails this person gets (D-076); all on by default, changed under My Account → Notifications.
-  emailNotices     StaffNotice[] @default([new_booking, guest_message, tenant_payment, repair_request])
+  /// Which notices are also emailed (D-076, D-084). In-app only by default, except urgent repairs.
+  emailNotices     StaffNotice[] @default([urgent_repair])
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -115,6 +128,7 @@ model User {
   sentInvites    Invitation[]    @relation("InvitationSender")
   auditLogs      AuditLog[]
   assignedTasks  PropertyTask[]  @relation("TaskAssignee")
+  notifications  Notification[]
 }
 
 enum SessionKind {
@@ -404,6 +418,7 @@ model Tenant {
   tickets       MaintenanceTicket[]
   documents     Document[]
   portalAccount TenantAccount?
+  notifications Notification[]
 
   @@index([companyId, lastName])
 }
@@ -662,24 +677,28 @@ enum EmailStatus {
 }
 
 model OutboundEmail {
-  id          String      @id @default(cuid())
+  id                String      @id @default(cuid())
   /// Set for company email (all but sign-in links), so each company sees its own log and Outbox.
-  companyId   String?
-  company     Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  to          String
-  subject     String
-  template    String
-  status      EmailStatus @default(queued)
-  driver      String
-  error       String?
+  companyId         String?
+  company           Company?    @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  to                String
+  subject           String
+  template          String
+  status            EmailStatus @default(queued)
+  driver            String
+  error             String?
   /// Kept only while an email is held for review (D-077); cleared when it is sent or discarded.
-  heldText    String?
-  heldHtml    String?
-  decidedById String?
+  heldText          String?
+  heldHtml          String?
+  decidedById       String?
   /// For a held rent reminder or late-fee notice: its ReminderLog key, marked delivered when sent.
-  reminderKey String?
-  sentAt      DateTime?
-  createdAt   DateTime    @default(now())
+  reminderKey       String?
+  /// D-084: who gets an in-app copy once it is sent (a tenant, or a guest's stay), and where it links.
+  copyTenantId      String?
+  copyReservationId String?
+  copyHref          String?
+  sentAt            DateTime?
+  createdAt         DateTime    @default(now())
 
   @@index([createdAt])
   @@index([companyId, status])
@@ -1492,6 +1511,7 @@ model Reservation {
   payments       StayPayment[]
   calendarBlocks CalendarBlock[]
   conversation   Conversation?
+  notifications  Notification[]
   agreements     StayAgreement[]
   deposit        SecurityDeposit?
   tasks          PropertyTask[]
@@ -1746,4 +1766,41 @@ model PropertyTask {
 
   @@index([companyId, propertyId, status, dueOn])
   @@index([assigneeId, status])
+}
+
+// ───────────────────────── In-app notifications (D-084) ─────────────────────────
+
+enum NotificationAudience {
+  staff
+  tenant
+  guest
+}
+
+/// One notice for one person: a staff user, a tenant (portal), or a guest's stay (trip page).
+/// Never holds a link with a secret; href is a path inside the app.
+model Notification {
+  id            String               @id @default(cuid())
+  companyId     String
+  company       Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  audience      NotificationAudience
+  userId        String?
+  user          User?                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId      String?
+  tenant        Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reservationId String?
+  reservation   Reservation?         @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  propertyId    String?
+  kind          String
+  title         String
+  body          String               @default("")
+  href          String?
+  emailed       Boolean              @default(false)
+  readAt        DateTime?
+  /// Scheduled and repeatable events: one notice per event per person.
+  dedupeKey     String?              @unique
+  createdAt     DateTime             @default(now())
+
+  @@index([userId, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([reservationId, createdAt])
 }

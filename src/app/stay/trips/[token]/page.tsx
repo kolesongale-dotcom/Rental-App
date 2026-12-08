@@ -8,6 +8,7 @@ import { getTrip, type Trip } from "@/server/stay/site";
 import { Thread } from "@/components/st/reservation-widgets";
 import { RulesList } from "@/components/stay/rules";
 import { GuestReply } from "@/components/stay/guest-forms";
+import { noticeTime } from "@/components/notices/format";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your trip", referrer: "no-referrer", robots: { index: false, follow: false } };
@@ -93,6 +94,25 @@ export default async function TripPage({ params }: { params: Promise<{ token: st
             <Thread messages={t.messages.map((x) => ({ ...x, sender: x.direction === "from_host" ? t.host.name : "You" }))} mine="from_guest" />
             {t.status !== "cancelled" && t.status !== "declined" && <GuestReply token={token} />}
           </section>
+
+          {t.updates.length > 0 && (
+            <section className="stay-card overflow-hidden" aria-labelledby="upd-h">
+              <h2 id="upd-h" className="border-b border-[var(--stay-line)] px-5 py-4 text-lg font-semibold">Emails we&apos;ve sent you</h2>
+              <ul className="divide-y divide-[var(--stay-line)]">
+                {t.updates.map((u) => (
+                  <li key={u.id}>
+                    <details className="group px-5 py-3">
+                      <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3">
+                        <span className="text-sm font-medium">{u.title}</span>
+                        <span className="shrink-0 text-xs text-[var(--stay-ink-2)] tabular-nums">{noticeTime(u.createdAt)}</span>
+                      </summary>
+                      <p className="mt-2 text-sm whitespace-pre-line text-[var(--stay-ink-2)]">{u.body}</p>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
