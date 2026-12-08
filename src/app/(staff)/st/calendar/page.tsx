@@ -71,7 +71,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <StatTiles
           items={[
             { label: "Units", value: m.stats.units, hint: `${m.stats.live} with a live listing`, icon: Home },
-            { label: "Occupancy", value: `${m.stats.occupancy}%`, hint: `${plural(m.stats.bookedNights, "booked night")} this month`, icon: Percent },
+            { label: `Occupancy ${m.stats.year}`, value: `${m.stats.occupancy}%`, hint: `${m.stats.yearBooked.toLocaleString("en-US")} of ${m.stats.yearAvailable.toLocaleString("en-US")} nights booked${m.stats.yearLeased ? `, ${m.stats.yearLeased.toLocaleString("en-US")} leased` : ""}`, icon: Percent },
             { label: "Holds this month", value: m.stats.holdsThisMonth, hint: "owner, preparation and maintenance", icon: Lock },
             { label: "Upcoming holds", value: m.holds.length, hint: "from today on", icon: Wrench },
           ]}

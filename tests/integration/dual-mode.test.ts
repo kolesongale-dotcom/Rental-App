@@ -13,6 +13,7 @@ import { createLease, moveOutLease, renewLease, updateLease } from "@/server/lt/
 import { DUAL_MODE_TERMS } from "@/server/lt/lease-calendar";
 import { kindChangeBlock, leasableUnits, setUnitRate, updateUnit } from "@/server/portfolio";
 import { listingFormDeps } from "@/server/st/listings";
+import { calendarMonth } from "@/server/st/calendar";
 import { createReservation } from "@/server/st/reservations";
 import { requestQuote } from "@/server/stay/site";
 import { buildWorld, signIn } from "../support/fixtures";
@@ -156,5 +157,21 @@ describe("kind changes", () => {
     await setUnitRate(owner, w.propA.id, beach.unitId, { amount: "2200", interval: "month", effectiveFrom: today });
     const st = await unitWithListing("sea-studio", "short_term");
     await expect(setUnitRate(owner, w.propA.id, st.unitId, { amount: "2200", interval: "month", effectiveFrom: today })).rejects.toThrow(/priced on their listing/);
+  });
+});
+
+describe("calendar occupancy (D-082)", () => {
+  it("counts guest and lease nights over the whole year", async () => {
+    const p = await db.property.create({ data: { companyId: w.company.id, name: "Shore Row", slug: "shore-row", address1: "9 Shore Rd", city: "Cape May", state: "NJ", zip: "08204" } });
+    const u = await db.unit.create({ data: { propertyId: p.id, name: "Shore 1", slug: "shore-1", kind: "both", capacity: 4 } });
+    const l = await db.listing.create({
+      data: { companyId: w.company.id, propertyId: p.id, unitId: u.id, title: "Shore 1", slug: "shore-1", status: "published", bookingMode: "instant", minStay: 1, advanceNoticeHours: 0, baseNightlyCents: 15_000 },
+    });
+    // 2031: a 90-night lease and a 5-night stay → 95 of 365 nights.
+    await createLease(owner, { unitId: u.id, tenantIds: [await tenant()], startDate: "2031-03-01", endDate: "2031-05-30", continuesMonthToMonth: false, rent: "500", billingInterval: "week" });
+    await stay(l.id, "2031-06-01", "2031-06-06", "shore@example.com");
+    const m = await calendarMonth(owner, "2031-04", p.id);
+    expect(m.stats).toMatchObject({ year: "2031", yearBooked: 95, yearLeased: 90, yearAvailable: 365, occupancy: 26 });
+    expect(m.rows[0].booked).toBe(30);
   });
 });

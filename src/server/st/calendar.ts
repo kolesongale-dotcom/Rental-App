@@ -182,10 +182,27 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
     take: 100,
     select: { id: true, unitId: true, reason: true, startDate: true, endDate: true, notes: true },
   });
+  // Occupancy is for the whole calendar year of the month shown (D-082): guest and lease nights
+  // booked in that year ÷ (units × days in the year).
+  const year = month.slice(0, 4);
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${Number(year) + 1}-01-01`;
+  const yearDays = nightsBetween(yearStart, yearEnd);
+  const yearBlocks = await scopedDb(ctx).calendarBlock.findMany({
+    where: { status: "active", reason: { in: ["reservation", "lease"] }, unitId: { in: units.map((u) => u.id) }, startDate: { lt: toDb(yearEnd) }, endDate: { gt: toDb(yearStart) } },
+    select: { reason: true, startDate: true, endDate: true },
+  });
+  const inYear = (b: { startDate: Date; endDate: Date }) => {
+    const s = fromDb(b.startDate) < yearStart ? yearStart : fromDb(b.startDate);
+    const e = fromDb(b.endDate) > yearEnd ? yearEnd : fromDb(b.endDate);
+    return nightsBetween(s, e);
+  };
+  const yearGuest = yearBlocks.filter((b) => b.reason === "reservation").reduce((a, b) => a + inYear(b), 0);
+  const yearLeased = yearBlocks.filter((b) => b.reason === "lease").reduce((a, b) => a + inYear(b), 0);
   const shaped = blocks.map((b) => ({ ...b, startDate: fromDb(b.startDate), endDate: fromDb(b.endDate) }));
   const bookedNights = (unitId: string) =>
     shaped
-      .filter((b) => b.unitId === unitId && b.reason === "reservation")
+      .filter((b) => b.unitId === unitId && (b.reason === "reservation" || b.reason === "lease"))
       .reduce((a, b) => a + nightsBetween(b.startDate < start ? start : b.startDate, b.endDate > end ? end : b.endDate), 0);
   const rows = units.map((u) => ({ ...u, listing: u.listings[0] ?? null, booked: bookedNights(u.id) }));
   const booked = rows.reduce((a, r) => a + r.booked, 0);
@@ -202,7 +219,11 @@ export async function calendarMonth(ctx: StaffContext, requested: string | undef
     stats: {
       units: rows.length,
       live: rows.filter((r) => r.listing?.status === "published").length,
-      occupancy: rows.length ? Math.round((booked / (rows.length * days)) * 100) : 0,
+      year,
+      occupancy: units.length ? Math.round(((yearGuest + yearLeased) / (units.length * yearDays)) * 100) : 0,
+      yearBooked: yearGuest + yearLeased,
+      yearLeased,
+      yearAvailable: units.length * yearDays,
       bookedNights: booked,
       holdsThisMonth: shaped.filter((b) => b.reason !== "reservation" && b.reason !== "quote_hold" && b.reason !== "lease").length,
     },

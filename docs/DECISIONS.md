@@ -421,3 +421,7 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - The calendar shows lease nights as striped violet bars labelled "Lease · tenant name", with a link to the lease. They can't be released from the calendar.
 - Changing type: any unit can become Both. Its active leases must then have fixed, non-rolling end dates, and they get their blocks then. Leaving Both follows the old rules: to Long-term needs no live listing or reservations, to Short-term needs no leases or rates. Lease blocks are released on the way to Long-term. Asking rent is refused only on Short-term units.
 - A Both unit's page shows a Seasons panel: the current or next lease and the next guest stay side by side.
+
+**D-082 · Calendar occupancy counts lease nights and covers the whole year.**
+- The Calendar's Occupancy tile is for the calendar year of the month shown: guest nights plus lease nights booked in that year ÷ (units × days in the year). Its hint gives the counts and how many were leased. Each unit row's monthly "% booked" counts lease nights too.
+- Reports (D-069) keep the lodging definitions: lease nights are taken out of "nights for sale", like owner blocks, rather than counted as sold, so the average nightly rate and revenue per available night stay about guest stays.

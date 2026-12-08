@@ -10,7 +10,8 @@ import { periodRange, reportParams } from "../lt/dashboard";
  * Short-term performance for a period (D-069).
  * - Nights for sale: each short-term unit with a listing that isn't archived, for every
  *   night of the period from the day its first listing went live (or was created, if never
- *   published), less nights the owner closed (owner block, maintenance).
+ *   published), less nights the owner closed (owner block, maintenance) and nights under a
+ *   lease on a unit that is both (D-082): those aren't for sale to guests.
  * - Nights sold: nights of stays that went ahead or were kept (confirmed, in stay,
  *   completed, no-show) that fall inside the period.
  * - Room revenue: each stay's lodging (after discounts, before fees and taxes) spread
@@ -49,7 +50,7 @@ export async function stReport(ctx: StaffContext, raw: Record<string, string>) {
       orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
     }),
     sdb.calendarBlock.findMany({
-      where: { ...prop, status: "active", reason: { in: ["owner_block", "maintenance"] }, startDate: { lt: toExcl }, endDate: { gt: from } },
+      where: { ...prop, status: "active", reason: { in: ["owner_block", "maintenance", "lease"] }, startDate: { lt: toExcl }, endDate: { gt: from } },
       select: { unitId: true, startDate: true, endDate: true },
     }),
     sdb.reservation.findMany({
