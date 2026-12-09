@@ -9,7 +9,7 @@ import { EntityWorkspaceLayout, WorkspaceTabs } from "@/components/shared/entity
 import { StatusBadge } from "@/components/shared/status-badge";
 import { leaseSheetDeps } from "../../../../lease-deps";
 import { UnitActions } from "./unit-actions";
-import { takesLeases } from "@/components/lt/lease-format";
+import { takesLeases, takesStays } from "@/components/lt/lease-format";
 
 export async function loadUnitFrame(ctx: StaffContext, propertyId: string, unitId: string) {
   const [ws, deps] = await Promise.all([orNotFound(getUnitWorkspace(ctx, propertyId, unitId)), leaseSheetDeps(ctx)]);
@@ -17,7 +17,7 @@ export async function loadUnitFrame(ctx: StaffContext, propertyId: string, unitI
 }
 
 // Adapted from OpenKOS (Apache-2.0): unit workspace (Overview, Rates, Lease History; Maintenance and Inspections come later).
-export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; data: Awaited<ReturnType<typeof loadUnitFrame>>; active: "overview" | "rates" | "leases"; children: ReactNode }) {
+export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; data: Awaited<ReturnType<typeof loadUnitFrame>>; active: "overview" | "rates" | "leases" | "booking"; children: ReactNode }) {
   const { property, unit, deps } = data;
   const propertyHref = `/lt/properties/${property.id}`;
   const base = `${propertyHref}/units/${unit.id}`;
@@ -56,6 +56,7 @@ export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; 
             // Short-term units are priced and booked through their listing, not rates and leases. "Both" units have all of it.
             ...(takesLeases(unit.kind) ? [{ key: "rates", label: "Rates", href: `${base}/rates` }] : []),
             ...(takesLeases(unit.kind) && can(ctx, "leases.view") ? [{ key: "leases", label: "Lease History", href: `${base}/leases` }] : []),
+            ...(takesStays(unit.kind) && can(ctx, "listings.view") ? [{ key: "booking", label: "Booking Site", href: `${base}/booking` }] : []),
           ]}
         />
         {children}

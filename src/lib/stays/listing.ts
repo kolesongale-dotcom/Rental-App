@@ -77,3 +77,8 @@ export function timeText(hhmm: string) {
   const h = Number(m[1]);
   return `${((h + 11) % 12) + 1}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
 }
+
+/** Bed types for the bedroom cards on a unit's booking page (D-085). */
+export const BED_TYPES = ["King", "Queen", "Full", "Twin", "Bunk Bed", "Sofa Bed", "Daybed", "Futon", "Crib", "Air Mattress"] as const;
+export type BedType = (typeof BED_TYPES)[number];
+export type Bedroom = { name: string; beds: BedType[] };

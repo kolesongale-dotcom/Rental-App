@@ -8,7 +8,7 @@ import { requestMeta } from "@/lib/request";
 import type { Quote } from "@/lib/stays/pricing";
 import { toFormState } from "@/server/action-result";
 import type { FormState } from "@/server/validation";
-import { checkPrice, createListing, deleteFee, deleteTax, saveFee, saveTax, setListingStatus, updateListing } from "@/server/st/listings";
+import { addPhotos, changePhoto, saveBookingPage, setBookingVisible, checkPrice, deleteFee, deleteTax, saveFee, saveTax, setListingStatus } from "@/server/st/listings";
 import { createRatePlan, deleteSeason, savePolicy, saveSeason, setRatePlanStatus, updateRatePlan } from "@/server/st/rates";
 import { createBlock, releaseBlock } from "@/server/st/calendar";
 import { changeReservation, createReservation, keepReservationHold, operatorQuote, recordStayPayment, updateReservationNotes, voidStayPayment } from "@/server/st/reservations";
@@ -45,16 +45,25 @@ async function run(message: string, fn: (s: Awaited<ReturnType<typeof session>>)
 const nullableId = id.nullable();
 
 // ── Listings ──
-export async function saveListingAction(listingId: string | null, input: unknown) {
-  return run(listingId ? "Listing saved." : "Listing created.", async ({ ctx, ip }) => {
-    const lid = nullableId.parse(listingId);
-    const data = plain.parse(input) as never;
-    if (lid) {
-      await updateListing(ctx, lid, data, ip);
-      return lid;
-    }
-    return (await createListing(ctx, data, ip)).id;
-  });
+// ── Booking page on the unit (D-085) ──
+async function runUnit(message: string, fn: (s: Awaited<ReturnType<typeof session>>) => Promise<unknown>): Promise<FormState> {
+  const r = await run(message, async (x) => void (await fn(x)));
+  if (r.ok) revalidatePath("/lt", "layout");
+  return r;
+}
+export async function saveBookingPageAction(unitId: string, input: unknown) {
+  return runUnit("Booking page saved.", ({ ctx, ip }) => saveBookingPage(ctx, id.parse(unitId), plain.parse(input) as never, ip));
+}
+export async function bookingVisibleAction(unitId: string, visible: boolean) {
+  const v = z.boolean().parse(visible);
+  return runUnit(v ? "Now showing on the booking site." : "Hidden from the booking site.", ({ ctx, ip }) => setBookingVisible(ctx, id.parse(unitId), v, ip));
+}
+export async function addPhotosAction(unitId: string, form: FormData) {
+  return runUnit("Photos added.", ({ ctx, ip }) => addPhotos(ctx, id.parse(unitId), form.getAll("photos"), ip));
+}
+export async function changePhotoAction(unitId: string, photoId: string, op: string) {
+  const o = z.enum(["first", "up", "down", "delete"]).parse(op);
+  return runUnit(o === "delete" ? "Photo removed." : "Photo moved.", ({ ctx, ip }) => changePhoto(ctx, id.parse(unitId), id.parse(photoId), { op: o }, ip));
 }
 
 const statusMessages = { publish: "Listing published.", pause: "Listing paused.", unpublish: "Listing moved back to draft.", archive: "Listing archived." } as const;

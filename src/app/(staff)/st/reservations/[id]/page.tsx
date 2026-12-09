@@ -78,7 +78,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
                     { label: "Check-in", value: formatISODate(r.checkIn), hint: `from ${timeText(r.listing.checkInTime)}` },
                     { label: "Check-out", value: formatISODate(r.checkOut), hint: `by ${timeText(r.listing.checkOutTime)}` },
                     { label: "Guests", value: guestCountText(r), hint: `${r.adults} adult${r.adults === 1 ? "" : "s"}${r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}` },
-                    { label: "Listing", value: <Link href={`/st/listings/${r.listing.id}`} className="hover:underline">{r.listing.title}</Link>, hint: `${r.property.name} · ${r.unit.name}` },
+                    { label: "Unit", value: <Link href={`/st/listings/${r.listing.id}`} className="hover:underline">{r.listing.title}</Link>, hint: `${r.property.name} · ${r.unit.name}` },
                     { label: "Booked", value: r.source === "direct" ? "Online by the guest" : `By ${r.createdBy ?? "staff"}`, hint: when(r.createdAt) },
                     { label: "Cancellation policy", value: r.policy?.name ?? <span className={toneText.warning}>None</span>, hint: r.policy?.summary },
                     ...(r.checkedInAt ? [{ label: "Checked in", value: when(r.checkedInAt) }] : []),

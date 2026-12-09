@@ -1,94 +1,78 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertCircle, BadgeCheck, CircleDollarSign, Home, Plus } from "lucide-react";
+import { ExternalLink, Globe } from "lucide-react";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/permissions/authorize";
 import { selectedPropertyId } from "@/lib/property-filter";
-import { formatCents } from "@/lib/money";
-import { BOOKING_MODE_LABELS, stayLengthText } from "@/lib/stays/listing";
-import { listingTable } from "@/server/st/listings";
-import { Button } from "@/components/ui/button";
+import { bookingSiteUnits } from "@/server/st/listings";
 import { ModuleHeader } from "@/components/shell/page-header";
 import { NoAccess } from "@/components/shell/no-access";
-import { DataTable, ListSection, listHref, type Column } from "@/components/st/list";
-import { EmptyState, Muted, PageBody, PageHeader, plural, ReadinessSegments, RowLink, StatTiles, StatusBadge, SubLine, toneText } from "@/components/st/ui";
+import { DataTable, type Column } from "@/components/st/list";
+import { EmptyState, Muted, PageBody, PageHeader, plural, RowLink, Section, StatusBadge, SubLine } from "@/components/st/ui";
 
-export const metadata: Metadata = { title: "Listings" };
-const BASE = "/st/listings";
+export const metadata: Metadata = { title: "Booking site" };
 
-type Row = Awaited<ReturnType<typeof listingTable>>["page"]["rows"][number];
+type Row = Awaited<ReturnType<typeof bookingSiteUnits>>[number];
 
-// Adapted from Openfront Rental (MIT): listings workspace.
-export default async function ListingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** Every short-term unit and whether guests can see it (D-085). Each unit's page is edited on the unit. */
+export default async function BookingSitePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaff();
   if (!can(ctx, "listings.view")) return <NoAccess />;
   const sp = await searchParams;
   const propertyId = await selectedPropertyId(ctx, typeof sp.property === "string" ? sp.property : null);
-  const t = await listingTable(ctx, sp, propertyId);
-  const mayCreate = can(ctx, "listings.manage");
-  const nightly = (r: Row) => (r.nightlyCents > 0 ? formatCents(r.nightlyCents) : <span className={toneText.warning}>Not priced</span>);
+  const rows = await bookingSiteUnits(ctx, propertyId);
+  const tab = (r: Row) => `/lt/properties/${r.property.id}/units/${r.id}/booking`;
   const columns: Column<Row>[] = [
     {
-      id: "listing",
-      header: "Listing",
+      id: "unit",
+      header: "Unit",
       cell: (r) => (
-        <div className="max-w-sm min-w-0">
-          <RowLink href={`${BASE}/${r.id}`}>{r.title}</RowLink>
-          <SubLine>
-            {r.property.name} · {r.unit.name}
-          </SubLine>
-          <SubLine mobileOnly="md">{r.ready ? "All readiness checks pass" : `${r.readiness.filter((c) => c.ready).length}/${r.readiness.length} readiness checks`}</SubLine>
-          <SubLine mobileOnly="sm">
-            {nightly(r)} · {plural(r.minStay, "night")} min
-          </SubLine>
+        <div className="min-w-0">
+          <RowLink href={tab(r)}>{r.name}</RowLink>
+          <SubLine>{r.property.name}</SubLine>
         </div>
       ),
     },
-    { id: "status", header: "Status", cell: (r) => <div><StatusBadge status={r.status} />{r.status === "published" && !r.ready && <SubLine className={toneText.warning}>Needs attention</SubLine>}</div> },
-    { id: "readiness", header: "Readiness", hideBelow: "md", cell: (r) => <ReadinessSegments checks={r.readiness} showMissing /> },
-    { id: "rate", header: "Nightly", align: "right", hideBelow: "sm", cell: (r) => <div><span className="font-medium">{nightly(r)}</span><SubLine>{r.plan ? `${r.plan.name} · ` : ""}{stayLengthText(r.minStay, r.maxStay)}</SubLine></div> },
-    { id: "booking", header: "Booking", hideBelow: "lg", cell: (r) => <Muted>{BOOKING_MODE_LABELS[r.bookingMode]}</Muted> },
-    { id: "sleeps", header: "Sleeps", align: "right", hideBelow: "xl", cell: (r) => r.unit.capacity ?? <Muted>—</Muted> },
+    {
+      id: "status",
+      header: "Booking site",
+      cell: (r) => (r.page ? <StatusBadge tone={r.page.live ? "success" : "neutral"} label={r.page.live ? "Showing" : "Hidden"} /> : <StatusBadge tone="warning" label="Not set up" />),
+    },
+    { id: "photos", header: "Photos", align: "right", hideBelow: "sm", cell: (r) => (r.page ? r.page.photos : <Muted>—</Muted>) },
+    { id: "sleeps", header: "Sleeps", align: "right", hideBelow: "md", cell: (r) => r.capacity ?? <Muted>—</Muted> },
+    {
+      id: "view",
+      header: <span className="sr-only">Guest page</span>,
+      align: "right",
+      cell: (r) =>
+        r.page?.live ? (
+          <Link href={`/stay/${r.page.slug}`} target="_blank" className="inline-flex items-center gap-1 text-xs font-medium underline underline-offset-4">
+            View <ExternalLink className="size-3" aria-hidden />
+          </Link>
+        ) : null,
+    },
   ];
-  const newButton = mayCreate ? (
-    <Button asChild size="sm">
-      <Link href={`${BASE}/new`}>
-        <Plus aria-hidden /> New listing
-      </Link>
-    </Button>
-  ) : null;
+  const live = rows.filter((r) => r.page?.live).length;
   return (
     <>
-      <ModuleHeader variant="st" crumbs={[{ title: "Dashboard", href: "/st" }, { title: "Listings" }]} />
-      <PageHeader title="Listings" description="The guest-facing page for each short-term unit. Fix what's missing before a listing goes live." actions={newButton} />
+      <ModuleHeader variant="st" crumbs={[{ title: "Dashboard", href: "/st" }, { title: "Booking Site" }]} />
+      <PageHeader
+        title="Booking Site"
+        description={`${plural(live, "unit")} showing to guests. Open a unit to edit its photos, description and details.`}
+        actions={
+          <Link href="/stay" target="_blank" className="inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4">
+            Open the booking site <ExternalLink className="size-3.5" aria-hidden />
+          </Link>
+        }
+      />
       <PageBody>
-        <StatTiles
-          items={[
-            { label: "Live listings", value: t.stats.live, hint: `of ${plural(t.total, "listing")}`, icon: Home, href: listHref(BASE, { view: "published" }), active: t.view === "published" },
-            { label: "Needs attention", value: t.stats.attention, hint: "missing a readiness check", tone: t.stats.attention ? "warning" : "success", icon: AlertCircle, href: listHref(BASE, { view: "attention" }), active: t.view === "attention" },
-            { label: "Average nightly", value: t.stats.averageNightly ? formatCents(t.stats.averageNightly) : "—", hint: "across current listings", icon: CircleDollarSign },
-            { label: "Units without a listing", value: t.stats.unitsWithout, hint: "short-term units", tone: t.stats.unitsWithout ? "warning" : undefined, icon: BadgeCheck },
-          ]}
-        />
-        <ListSection
-          base={BASE}
-          view={t.view}
-          q={t.q}
-          placeholder="Search title, property or unit"
-          noun={{ one: "listing", many: "listings" }}
-          total={t.total}
-          visible={t.matching}
-          page={t.page}
-          tabs={[
-            { id: "all", label: "All", count: t.counts.all },
-            { id: "attention", label: "Needs attention", count: t.counts.attention, tone: "warning" },
-            { id: "published", label: "Published", count: t.counts.published },
-            { id: "unpublished", label: "Not live", count: t.counts.unpublished },
-          ]}
-          empty={<EmptyState icon={Home} title="No listings yet" description="Create a listing for each short-term unit: its description, house rules, rates and payment link." action={newButton} />}
-        >
-          <DataTable rows={t.page.rows} columns={columns} getKey={(r) => r.id} caption="Listings" />
-        </ListSection>
+        {rows.length === 0 ? (
+          <EmptyState icon={Globe} title="No short-term units yet" description="Set a unit's type to Short-term or Both on its property's Units page, and it shows up here." />
+        ) : (
+          <Section flush>
+            <DataTable rows={rows} columns={columns} getKey={(r) => r.id} caption="Short-term units on the booking site" />
+          </Section>
+        )}
       </PageBody>
     </>
   );

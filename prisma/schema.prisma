@@ -899,6 +899,7 @@ model StoredFile {
   documents          Document[]
   agreementTemplates AgreementTemplate[]
   stayAgreements     StayAgreement[]
+  listingPhotos      ListingPhoto[]
 
   @@index([companyId])
 }
@@ -1142,47 +1143,62 @@ enum BookingMode {
 
 /// The guest-facing page for one short-term unit (one live listing per unit, D-061).
 model Listing {
-  id                   String              @id @default(cuid())
-  companyId            String
-  company              Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  propertyId           String
-  property             Property            @relation(fields: [propertyId], references: [id], onDelete: Restrict)
-  unitId               String
-  unit                 Unit                @relation(fields: [unitId], references: [id], onDelete: Restrict)
-  title                String
-  slug                 String
-  subtitle             String?
-  description          String?
-  status               ListingStatus       @default(draft)
-  bookingMode          BookingMode         @default(instant)
+  id                    String              @id @default(cuid())
+  companyId             String
+  company               Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId            String
+  property              Property            @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  unitId                String
+  unit                  Unit                @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  title                 String
+  slug                  String
+  subtitle              String?
+  description           String?
+  status                ListingStatus       @default(draft)
+  bookingMode           BookingMode         @default(instant)
   /// Base nightly rate; a default active rate plan, if any, replaces it.
-  baseNightlyCents     Int                 @default(0)
-  securityDepositCents Int                 @default(0)
-  minStay              Int                 @default(1)
-  maxStay              Int?
-  advanceNoticeHours   Int                 @default(24)
-  bookingWindowDays    Int                 @default(365)
-  checkInTime          String              @default("16:00")
-  checkOutTime         String              @default("10:00")
-  houseRules           String[]            @default([])
-  amenities            String[]            @default([])
-  paymentLinkUrl       String?
-  paymentDueHours      Int                 @default(48)
+  baseNightlyCents      Int                 @default(0)
+  securityDepositCents  Int                 @default(0)
+  minStay               Int                 @default(1)
+  maxStay               Int?
+  advanceNoticeHours    Int                 @default(24)
+  bookingWindowDays     Int                 @default(365)
+  checkInTime           String              @default("16:00")
+  checkOutTime          String              @default("10:00")
+  houseRules            String[]            @default([])
+  amenities             String[]            @default([])
+  paymentLinkUrl        String?
+  paymentDueHours       Int                 @default(48)
   /// Unpaid stays lose their hold this many days after the payment due time (D-074); null = never (staff decide).
-  releaseUnpaidDays    Int?                @default(2)
-  cancellationPolicyId String?
-  cancellationPolicy   CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id], onDelete: SetNull)
-  isSample             Boolean             @default(false)
-  publishedAt          DateTime?
-  createdAt            DateTime            @default(now())
-  updatedAt            DateTime            @updatedAt
-  deletedAt            DateTime?
+  releaseUnpaidDays     Int?                @default(2)
+  cancellationPolicyId  String?
+  cancellationPolicy    CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id], onDelete: SetNull)
+  isSample              Boolean             @default(false)
+  /// Booking page content, edited on the unit's Booking site tab (D-085).
+  petsAllowed           Boolean             @default(false)
+  /// [{ "name": "Bedroom 1", "beds": ["Queen"] }]
+  bedroomDetails        Json                @default("[]")
+  activities            String[]            @default([])
+  features              String[]            @default([])
+  additionalInfo        String?
+  /// Deposit with pets, and for stays under a week; null = the standard deposit.
+  petDepositCents       Int?
+  shortStayDepositCents Int?
+  /// Shown in the guest page's contact box; blank ones are left out.
+  contactName           String?
+  contactEmail          String?
+  contactPhone          String?
+  publishedAt           DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  deletedAt             DateTime?
 
   ratePlans      RatePlan[]
   fees           Fee[]
   taxRules       TaxRule[]
   calendarBlocks CalendarBlock[]
   quotes         Quote[]
+  photos         ListingPhoto[]
   reservations   Reservation[]
 
   @@unique([companyId, slug])
@@ -1803,4 +1819,18 @@ model Notification {
   @@index([userId, createdAt])
   @@index([tenantId, createdAt])
   @@index([reservationId, createdAt])
+}
+
+/// Photos on a unit's booking page, in slider order (D-085).
+model ListingPhoto {
+  id        String     @id @default(cuid())
+  listingId String
+  listing   Listing    @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  fileId    String
+  file      StoredFile @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  position  Int
+  caption   String?
+  createdAt DateTime   @default(now())
+
+  @@index([listingId, position])
 }

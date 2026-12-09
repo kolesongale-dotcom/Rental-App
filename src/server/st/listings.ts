@@ -1,17 +1,21 @@
 import "server-only";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
-import { authorize, can } from "@/lib/permissions/authorize";
+import { authorize, can, canProperty } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
 import { fromDb, isISODate, toDb } from "@/lib/dates";
-import { effectivePricing, listingReadiness } from "@/lib/stays/listing";
+import { parseDollars } from "@/lib/money";
+import { BED_TYPES, type Bedroom, effectivePricing, listingReadiness } from "@/lib/stays/listing";
 import { PricingError, quoteStay } from "@/lib/stays/pricing";
 import type { Prisma } from "@/generated/prisma/client";
 import { companyToday, slugify } from "../company";
 import { ValidationError } from "../errors";
 import { paymentLink } from "../lt/leases";
+import { saveUpload } from "../files";
+import { readPhoto } from "../images";
+import { storage } from "@/lib/storage";
 import { dollarsToCents, lines, listParams, optText, optWholeNumber, pageSlice, percent, reqText, timeOfDay, wholeNumber, yesNo } from "./common";
 
 /**
@@ -393,4 +397,249 @@ export async function checkPrice(ctx: StaffContext, listingId: string, input: z.
     if (e instanceof PricingError) throw new ValidationError(e.message);
     throw e;
   }
+}
+
+// ───────────────────────── Booking page on the unit (D-085) ─────────────────────────
+
+
+const label = z.string().trim().min(1).max(80);
+const optDollars = z
+  .union([z.string(), z.number()])
+  .optional()
+  .nullable()
+  .transform((v, c) => {
+    if (v == null || String(v).trim() === "") return null;
+    const cents = parseDollars(v);
+    if (cents === null || cents < 0) {
+      c.addIssue({ code: "custom", message: "Enter an amount of $0 or more, or leave it blank." });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
+export const bookingPageInput = z
+  .object({
+    subtitle: optText(160),
+    description: optText(8000),
+    bedrooms: z
+      .array(z.object({ name: z.string().trim().min(1, "Name each bedroom.").max(40), beds: z.array(z.enum(BED_TYPES)).min(1, "Add at least one bed.").max(6) }).strict())
+      .max(12, "Up to 12 bedrooms.")
+      .default([]),
+    amenities: z.array(label).max(80).default([]),
+    activities: z.array(label).max(80).default([]),
+    features: z.array(label).max(40).default([]),
+    houseRules: lines(30, 300),
+    additionalInfo: optText(3000),
+    petsAllowed: yesNo,
+    checkInTime: timeOfDay,
+    checkOutTime: timeOfDay,
+    securityDeposit: dollarsToCents(),
+    petDeposit: optDollars,
+    shortStayDeposit: optDollars,
+    cancellationPolicyId: optText(50),
+    contactName: optText(80),
+    contactEmail: z
+      .string()
+      .trim()
+      .max(160)
+      .optional()
+      .nullable()
+      .transform((v) => v || null)
+      .refine((v) => v === null || z.email().safeParse(v).success, "Enter an email like name@example.com."),
+    contactPhone: optText(30),
+  })
+  .strict();
+
+export type BookingPageInput = z.input<typeof bookingPageInput>;
+
+const dedupe = (xs: string[]) => [...new Set(xs)];
+
+async function bookingUnit(ctx: StaffContext, unitId: string) {
+  const unit = await scopedDb(ctx).unit.findFirst({
+    where: { id: unitId, deletedAt: null },
+    select: { id: true, name: true, kind: true, propertyId: true, property: { select: { name: true } } },
+  });
+  if (!unit) throw new NotFoundError();
+  if (unit.kind === "long_term") throw new ValidationError("Only short-term units (or ones that are both) have a booking page.");
+  return unit;
+}
+
+const currentListing = (unitId: string) => ({ unitId, deletedAt: null, status: { not: "archived" as const } });
+
+/** The unit's Booking site tab: its booking page, or null before the first save. */
+export async function getBookingPage(ctx: StaffContext, unitId: string) {
+  authorize(ctx, "listings.view");
+  const unit = await bookingUnit(ctx, unitId);
+  const [l, policies] = await Promise.all([
+    scopedDb(ctx).listing.findFirst({
+      where: currentListing(unitId),
+      include: {
+        fees: { orderBy: { createdAt: "asc" } },
+        taxRules: { orderBy: { createdAt: "asc" } },
+        photos: { orderBy: { position: "asc" }, select: { id: true, caption: true, position: true, file: { select: { originalName: true } } } },
+      },
+    }),
+    scopedDb(ctx).cancellationPolicy.findMany({ where: { isActive: true }, select: { id: true, name: true, summary: true }, orderBy: { name: "asc" } }),
+  ]);
+  return { unit, listing: l, policies, bedrooms: (l?.bedroomDetails ?? []) as Bedroom[] };
+}
+
+export type BookingPage = Awaited<ReturnType<typeof getBookingPage>>;
+
+/** Save the Booking site tab. The first save creates the page (hidden from guests). */
+export async function saveBookingPage(ctx: StaffContext, unitId: string, input: BookingPageInput, ip?: string) {
+  const d = bookingPageInput.parse(input);
+  const unit = await bookingUnit(ctx, unitId);
+  authorize(ctx, "listings.manage", { propertyId: unit.propertyId });
+  await checkPolicy(ctx, d.cancellationPolicyId);
+  const data = {
+    title: unit.name,
+    subtitle: d.subtitle,
+    description: d.description,
+    bedroomDetails: d.bedrooms,
+    amenities: dedupe(d.amenities),
+    activities: dedupe(d.activities),
+    features: dedupe(d.features),
+    houseRules: d.houseRules,
+    additionalInfo: d.additionalInfo,
+    petsAllowed: d.petsAllowed,
+    checkInTime: d.checkInTime,
+    checkOutTime: d.checkOutTime,
+    securityDepositCents: d.securityDeposit,
+    petDepositCents: d.petDeposit,
+    shortStayDepositCents: d.shortStayDeposit,
+    cancellationPolicyId: d.cancellationPolicyId,
+    contactName: d.contactName,
+    contactEmail: d.contactEmail,
+    contactPhone: d.contactPhone,
+  };
+  const existing = await scopedDb(ctx).listing.findFirst({ where: currentListing(unitId), select: { id: true } });
+  let listingId = existing?.id;
+  if (existing) {
+    await scopedDb(ctx).listing.update({ where: { id: existing.id }, data });
+  } else {
+    try {
+      listingId = (
+        await scopedDb(ctx).listing.create({
+          data: { ...data, companyId: ctx.companyId, propertyId: unit.propertyId, unitId, slug: await uniqueSlug(ctx, `${unit.property.name} ${unit.name}`), bookingMode: "request", minStay: 1, advanceNoticeHours: 0, bookingWindowDays: 730 },
+          select: { id: true },
+        })
+      ).id;
+    } catch (e) {
+      if (isUnique(e, "listing_one_per_unit")) throw new ValidationError("Someone else just set up this unit's booking page. Reload the page.");
+      throw e;
+    }
+  }
+  await audit({ action: existing ? "listings.update" : "listings.create", actorId: ctx.userId, companyId: ctx.companyId, targetType: "listing", targetId: listingId!, propertyId: unit.propertyId, meta: { unitId }, ip });
+  return listingId!;
+}
+
+/** "Show on booking site" on or off. */
+export async function setBookingVisible(ctx: StaffContext, unitId: string, visible: boolean, ip?: string) {
+  const unit = await bookingUnit(ctx, unitId);
+  authorize(ctx, "listings.manage", { propertyId: unit.propertyId });
+  const l = await scopedDb(ctx).listing.findFirst({ where: currentListing(unitId), select: { id: true, status: true } });
+  if (!l) throw new ValidationError("Save the booking page first.");
+  await scopedDb(ctx).listing.update({ where: { id: l.id }, data: visible ? { status: "published", publishedAt: new Date() } : { status: "draft" } });
+  await audit({ action: visible ? "listings.publish" : "listings.unpublish", actorId: ctx.userId, companyId: ctx.companyId, targetType: "listing", targetId: l.id, propertyId: unit.propertyId, ip });
+}
+
+// ───────────────────────── Photos ─────────────────────────
+
+const MAX_PHOTOS = 40;
+
+async function pageForPhotos(ctx: StaffContext, unitId: string) {
+  const unit = await bookingUnit(ctx, unitId);
+  authorize(ctx, "listings.manage", { propertyId: unit.propertyId });
+  const l = await scopedDb(ctx).listing.findFirst({ where: currentListing(unitId), select: { id: true, _count: { select: { photos: true } } } });
+  if (!l) throw new ValidationError("Save the booking page first, then add photos.");
+  return { unit, listing: l };
+}
+
+/** Add photos to the end of the slider. */
+export async function addPhotos(ctx: StaffContext, unitId: string, files: FormDataEntryValue[], ip?: string) {
+  const { unit, listing } = await pageForPhotos(ctx, unitId);
+  if (!files.length) throw new ValidationError("Choose at least one photo.", "photos");
+  if (listing._count.photos + files.length > MAX_PHOTOS) throw new ValidationError(`A unit can have up to ${MAX_PHOTOS} photos.`, "photos");
+  const ups = [];
+  for (const f of files) ups.push(await readPhoto(f));
+  const last = await scopedDb(ctx).listingPhoto.findFirst({ where: { listingId: listing.id }, orderBy: { position: "desc" }, select: { position: true } });
+  let position = (last?.position ?? -1) + 1;
+  for (const up of ups) {
+    const file = await saveUpload(scopedDb(ctx), ctx.companyId, up, { userId: ctx.userId });
+    await scopedDb(ctx).listing.update({ where: { id: listing.id }, data: { photos: { create: { fileId: file.id, position: position++ } } } });
+  }
+  await audit({ action: "listings.photos_add", actorId: ctx.userId, companyId: ctx.companyId, targetType: "listing", targetId: listing.id, propertyId: unit.propertyId, meta: { count: ups.length }, ip });
+}
+
+const photoOp = z.object({ op: z.enum(["first", "up", "down", "delete"]) }).strict();
+
+/** Reorder or remove one photo. The first photo is the cover on the guest site. */
+export async function changePhoto(ctx: StaffContext, unitId: string, photoId: string, input: z.input<typeof photoOp>, ip?: string) {
+  const { op } = photoOp.parse(input);
+  const { unit, listing } = await pageForPhotos(ctx, unitId);
+  const photos = await scopedDb(ctx).listingPhoto.findMany({ where: { listingId: listing.id }, orderBy: { position: "asc" }, select: { id: true, fileId: true } });
+  const i = photos.findIndex((p) => p.id === photoId);
+  if (i < 0) throw new NotFoundError();
+  const order = photos.map((p) => p.id);
+  if (op === "delete") order.splice(i, 1);
+  else {
+    order.splice(i, 1);
+    order.splice(op === "first" ? 0 : op === "up" ? Math.max(0, i - 1) : Math.min(order.length, i + 1), 0, photoId);
+  }
+  await scopedDb(ctx).$transaction(async (tx) => {
+    if (op === "delete") await tx.listingPhoto.delete({ where: { id: photoId } });
+    for (const [position, id] of order.entries()) await tx.listingPhoto.update({ where: { id }, data: { position } });
+  });
+  if (op === "delete") {
+    // The file belonged to this photo only: remove it too.
+    const f = await db.storedFile.delete({ where: { id: photos[i].fileId }, select: { storageKey: true } }).catch(() => null);
+    if (f) await storage().delete(f.storageKey).catch(() => {});
+  }
+  await audit({ action: op === "delete" ? "listings.photo_delete" : "listings.photo_move", actorId: ctx.userId, companyId: ctx.companyId, targetType: "listing", targetId: listing.id, propertyId: unit.propertyId, meta: { photoId, op }, ip });
+}
+
+/**
+ * A photo's bytes. Photos of a page shown on the booking site are public; others only
+ * for staff who can see the unit.
+ */
+export async function photoBytes(photoId: string, ctx: StaffContext | null) {
+  const p = await db.listingPhoto.findFirst({
+    where: { id: photoId, listing: { deletedAt: null } },
+    select: { file: { select: { storageKey: true, mimeType: true } }, listing: { select: { status: true, propertyId: true, companyId: true } } },
+  });
+  if (!p) return null;
+  const isPublic = p.listing.status === "published";
+  if (!isPublic && !(ctx && ctx.companyId === p.listing.companyId && can(ctx, "listings.view") && canProperty(ctx, p.listing.propertyId))) return null;
+  const bytes = await storage().get(p.file.storageKey);
+  return bytes ? { bytes, mimeType: p.file.mimeType, isPublic } : null;
+}
+
+/** Booking Site page (D-085): every short-term unit and whether guests can see it. */
+export async function bookingSiteUnits(ctx: StaffContext, propertyId?: string | null) {
+  authorize(ctx, "listings.view", { propertyId });
+  const units = await scopedDb(ctx).unit.findMany({
+    where: { kind: { in: ["short_term", "both"] }, deletedAt: null, ...(propertyId ? { propertyId } : {}) },
+    select: {
+      id: true,
+      name: true,
+      capacity: true,
+      bedrooms: true,
+      property: { select: { id: true, name: true } },
+      listings: { where: { deletedAt: null, status: { not: "archived" } }, select: { id: true, slug: true, status: true, _count: { select: { photos: true } } } },
+    },
+    orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
+  });
+  return units.map((u) => {
+    const l = u.listings[0] ?? null;
+    return { id: u.id, name: u.name, capacity: u.capacity, bedrooms: u.bedrooms, property: u.property, page: l && { slug: l.slug, live: l.status === "published", photos: l._count.photos } };
+  });
+}
+
+/** Old listing links (/st/listings/:id) now open the unit's Booking Site tab. */
+export async function listingUnitHref(ctx: StaffContext, listingId: string) {
+  authorize(ctx, "listings.view");
+  const l = await scopedDb(ctx).listing.findFirst({ where: { id: listingId }, select: { unitId: true, propertyId: true } });
+  if (!l) throw new NotFoundError();
+  return `/lt/properties/${l.propertyId}/units/${l.unitId}/booking`;
 }

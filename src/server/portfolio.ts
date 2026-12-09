@@ -490,6 +490,8 @@ export async function updateUnit(ctx: StaffContext, propertyId: string, unitId: 
   }
   await sdb.$transaction(async (tx) => {
     await tx.unit.update({ where: { id: unitId }, data });
+    // The booking page's title is the unit name (D-085).
+    if (typeof data.name === "string") await tx.listing.updateMany({ where: { unitId, deletedAt: null }, data: { title: data.name } });
     if (becomesBoth) {
       for (const l of unit.leases) {
         await holdLeaseNights(tx as unknown as Prisma.TransactionClient, { id: l.id, companyId: ctx.companyId, propertyId, unitId, startDate: fromDb(l.startDate), endDate: fromDb(l.endDate)! }, ctx.userId, "kind");

@@ -438,3 +438,52 @@ Format: ID · date · decision · why. "Pending" items need the owner's answer.
 - Guests: every email about their stay keeps a copy on the trip page. Sign-in, invite and password emails are email only.
 - In-app copies are the email text with the greeting and every link removed; "the link below" becomes "the link in the email".
 - The hourly `notices` job sends the scheduled ones. Each event has a key, so reruns and two runners never repeat one, and a 14-day look-back stops the first run from announcing everything that was ever late. The weekly report goes out Wednesdays from 7 a.m. company time and covers the next 7 days: guest check-ins and check-outs, tenant move-ins and move-outs, filtered to what each person can see. It's sent even when the week is empty.
+
+**D-085 · Guest booking redesign (owner, 2026-12-08). Plan; built in six steps.**
+The listing form and rate plans confused the owner. The guest site should look like the owner's current Shore Rentals listing page, and guests send requests that staff confirm by hand.
+1. **The unit page holds the booking page.** No separate "Listing" for staff: a short-term or "both" unit gets a **Booking site** tab with:
+   - description
+   - photos
+   - bedroom details
+   - amenities, activities and features (fixed lists with icons, plus your own)
+   - house rules and additional information
+   - pets allowed
+   - check-in and check-out times
+   - deposits (standard, with pets, short stays)
+   - cleaning and other fees, and the cancellation policy
+   - contact name, email and phone (a blank one isn't shown)
+   - a "Show on booking site" switch
+
+   The title is the unit name. These fields are removed:
+   - minimum and maximum stay
+   - advance notice
+   - booking window
+   - the per-unit payment link (a shared Payments page for tenants and guests comes later)
+   - per-unit payment terms
+
+   The `Listing` row stays in the database as the storage for this tab, one per unit.
+2. **Prices are date ranges with a total** ("Jun 12 → Jun 19 · $2,750"), not nightly rates.
+   - A "fill weeks" tool creates a run of weeks at once.
+   - Optional nightly and monthly fallbacks cover dates with no range. No yearly; that's a lease.
+   - Dates with no price can still be requested: "price to be confirmed".
+   - A per-unit changeover rule (on or off, check-in weekday, check-out weekday, the part of the year it applies to) limits which stays can be requested, e.g. Sat→Sat in summer, Mon→Fri.
+   - Rate plans, seasons and weekly/monthly discounts are retired.
+3. **Guest home** keeps the unit list. A search by check-in, check-out, adults and children hides units that are booked or too small. Each card shows: photo, sleeps, beds and baths, "from $X", pets Yes/No, View.
+4. **Guest unit page** follows the Shore Rentals page:
+   - Prev / "n of N" / Next
+   - photo slider with thumbnails
+   - details strip with icons
+   - description
+   - bedroom cards
+   - location with an OpenStreetMap map
+   - check-in and check-out times
+   - prices, available dates and booked ("Reserved") ones, in a pop-up, generated, never typed
+   - additional information
+   - fees and policy
+   - icon lists
+   - a right-hand "Contact & Prices" box with the availability calendar (available, booked, check-in, check-out), the price for the chosen dates, and the contact details
+   - other units at the bottom
+   
+   We match its look and colors (the owner asked), but not Shore Rentals' name, logo or image files.
+5. **Requests only.** The guest sends a request, and the dates are held: "We'll reply within 72 hours." Staff accept or decline. Payment is arranged by people, not the app. An unanswered request keeps holding the dates, and staff get a reminder after 72 hours. Guests can keep using the private trip link, or make an account with a password to see all their trips.
+6. **Payments page** shared by tenants and guests (later).

@@ -1,6 +1,16 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Next: try it on Railway with the owner; multiple roles per user is deferred.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), step 1 of 6 done. Multiple roles per user is deferred.
+
+### Booking redesign, step 1: the booking page lives on the unit (2026-12-08)
+- Migration `20261208170000_unit_booking_page`: new booking-page fields on `Listing` and a `ListingPhoto` table; minimum and maximum stay, advance notice and booking window reset to "no limit"; titles set to the unit names.
+- Short-term and "both" units have a **Booking Site** tab with:
+  - photos, shrunk to 2000 px JPEGs on upload (`sharp`), public at `/stay/photos/:id` only once the page is showing
+  - description, bedrooms, stay details and deposits
+  - amenity, feature and activity pickers with icons (`src/components/stay/amenity-catalog.tsx`)
+  - contact box, fees, and a "Show on booking site" switch
+- **Short-Term → Booking Site** (formerly Listings) lists the short-term units. The listing form and its new/edit pages are gone, and old `/st/listings/:id` links open the unit's tab.
+- Checked: 8 tests in `tests/integration/booking-page.test.ts`. Not yet looked at in a browser. The guest pages and pricing are unchanged until steps 2–4.
 
 ### In-app notifications (2026-12-08)
 - Migrations `20261208155900_staff_notice_kinds` and `20261208160000_notifications`; `src/server/notify-staff.ts` (staff and tenant notices), `src/server/notices-job.ts` (hourly `notices` job), `src/server/inbox.ts`, copies in `src/lib/mail/index.ts`; the staff bell and `/notifications`, My Account → Notifications, portal → Notifications, and the trip page (D-084). Checked: 14 tests in `tests/integration/notifications.test.ts` (with the copies switched off, 4 fail); `staff-notices.test.ts` now opts in to the emails it tests. Production build passes. Not yet looked at in a browser.

@@ -49,9 +49,9 @@ export default async function UnitOverviewPage({ params }: { params: Promise<{ i
           <section className="overflow-hidden rounded-xl border bg-card shadow-xs">
             <h2 className="border-b px-4 py-3 text-sm font-semibold">Bookings</h2>
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-              Guests book this unit through its listing.{" "}
-              <Link href="/st/listings" className="font-medium text-foreground underline underline-offset-4">
-                Go to Listings
+              Guests book this unit through its booking page.{" "}
+              <Link href={`/lt/properties/${data.property.id}/units/${u.id}/booking`} className="font-medium text-foreground underline underline-offset-4">
+                Open Booking Site
               </Link>
             </p>
           </section>
@@ -96,7 +96,6 @@ function Seasons({ season }: { season: Season }) {
         <h2 className="text-sm font-semibold">Seasons</h2>
         <div className="flex gap-4 text-sm">
           <Link href="/st/calendar" className="font-medium underline underline-offset-4">Calendar</Link>
-          <Link href="/st/listings" className="font-medium underline underline-offset-4">Listings</Link>
         </div>
       </div>
       <div className="grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
