@@ -24,27 +24,24 @@ const rangeText = (a: string, b: string) => {
   return ay === by ? `${MON[am - 1]} ${ad} – ${MON[bm - 1]} ${bd}, ${by}` : `${MON[am - 1]} ${ad}, ${ay} – ${MON[bm - 1]} ${bd}, ${by}`;
 };
 
-test("listing edit → season → block nights → overlap refused → release", async ({ page }) => {
+test("booking page edit → season → block nights → overlap refused → release", async ({ page }) => {
   test.setTimeout(120_000);
   await logIn(page, "owner@example.com");
 
-  // Listing: open and edit.
+  // Booking page (D-085): Short-Term → Booking Site → the unit's Booking Site tab.
   await page.goto("/st/listings");
-  await expect(page.getByRole("heading", { name: "Listings", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Ridge Road Cabin" }).first().click();
-  await expect(page.getByRole("heading", { name: "Ridge Road Cabin", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Edit" }).first().click();
+  await expect(page.getByRole("heading", { name: "Booking Site", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Cabin", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/units\/[^/]+\/booking$/);
   const subtitle = `Whole cabin in the woods (${Date.now()})`;
-  await page.getByLabel("Subtitle").fill(subtitle);
-  await page.getByRole("button", { name: "Save Listing" }).click();
-  await expect(page).toHaveURL(/\/st\/listings\/[^/]+$/);
-  await expect(page.getByText(subtitle)).toBeVisible();
-
-  // Price check runs against the live rules.
-  await page.getByRole("button", { name: "Check Price" }).click();
-  await expect(page.getByText("Total", { exact: true })).toBeVisible();
+  await page.getByLabel("Headline").fill(subtitle);
+  await page.getByRole("button", { name: "Save Booking Page" }).click();
+  await expect(page.getByText("Booking page saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Headline")).toHaveValue(subtitle);
 
   // Rate plan: add a season, then remove it.
+  await page.goto("/st/rates");
   await page.getByRole("link", { name: /Standard/ }).first().click();
   await expect(page.getByRole("heading", { name: "Standard", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Add season" }).click();
@@ -89,11 +86,10 @@ test("listing edit → season → block nights → overlap refused → release",
 
   // Put the demo subtitle back.
   await page.goto("/st/listings");
-  await page.getByRole("link", { name: "Ridge Road Cabin" }).first().click();
-  await page.getByRole("link", { name: "Edit" }).first().click();
-  await page.getByLabel("Subtitle").fill("Whole cabin in the woods");
-  await page.getByRole("button", { name: "Save Listing" }).click();
-  await expect(page.getByText("Whole cabin in the woods", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Cabin", exact: true }).first().click();
+  await page.getByLabel("Headline").fill("Whole cabin in the woods");
+  await page.getByRole("button", { name: "Save Booking Page" }).click();
+  await expect(page.getByText("Booking page saved.")).toBeVisible();
 });
 
 test("calendar on a phone @phone", async ({ page }) => {
