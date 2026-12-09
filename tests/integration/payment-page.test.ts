@@ -31,11 +31,11 @@ describe("editing the Payment page", () => {
     await expect(savePaymentOption(managerA, null, { label: "Zelle", instructions: "x" })).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it("each way to pay needs a name and an https link or instructions", async () => {
-    await expect(savePaymentOption(owner, null, { label: "Card" })).rejects.toThrow(/link, instructions, or both/);
+  it("each method needs only a name; a link must be https", async () => {
+    expect(await hasPaymentPage(w.company.id)).toBe(false);
+    await savePaymentOption(owner, null, { label: "Cash in person" });
     await expect(savePaymentOption(owner, null, { label: "Card", url: "http://pay.example.com" })).rejects.toThrow(/https/);
     await expect(savePaymentOption(owner, null, { label: "", instructions: "x" })).rejects.toThrow(/name/);
-    expect(await hasPaymentPage(w.company.id)).toBe(false);
     await savePaymentOption(owner, null, { label: "Zelle", instructions: "Send to pay@example.com" });
     await savePaymentOption(owner, null, { label: "Card", url: "https://pay.example.com/abc" });
     await savePaymentOption(owner, null, { label: "Old way", instructions: "Hidden", isActive: false });
@@ -44,19 +44,21 @@ describe("editing the Payment page", () => {
   });
 
   it("can be reordered and removed", async () => {
-    const [zelle, card, old] = (await getPaymentPage(owner)).options;
-    await changePaymentOption(owner, card.id, "up");
-    expect((await getPaymentPage(owner)).options.map((o) => o.label)).toEqual(["Card", "Zelle", "Old way"]);
-    await changePaymentOption(owner, old.id, "delete");
-    expect((await getPaymentPage(owner)).options).toHaveLength(2);
-    expect(zelle.label).toBe("Zelle");
+    const byName = (n: string) => p.options.find((o) => o.label === n)!;
+    const p = await getPaymentPage(owner);
+    expect(p.options.map((o) => o.label)).toEqual(["Cash in person", "Zelle", "Card", "Old way"]);
+    await changePaymentOption(owner, byName("Card").id, "up");
+    await changePaymentOption(owner, byName("Card").id, "up");
+    expect((await getPaymentPage(owner)).options.map((o) => o.label)).toEqual(["Card", "Cash in person", "Zelle", "Old way"]);
+    await changePaymentOption(owner, byName("Old way").id, "delete");
+    expect((await getPaymentPage(owner)).options).toHaveLength(3);
   });
 });
 
 describe("the public page and where people are sent", () => {
   it("shows only the shown options, with a checked reference and amount", async () => {
     const p = (await publicPaymentPage({ ref: "inv-2027-0004", amount: "1250.00" }))!;
-    expect(p.options.map((o) => o.label)).toEqual(["Card", "Zelle"]);
+    expect(p.options.map((o) => o.label)).toEqual(["Card", "Cash in person", "Zelle"]);
     expect(p).toMatchObject({ ref: "INV-2027-0004", amountCents: 125000, note: "Rent is due on the 1st." });
     const odd = (await publicPaymentPage({ ref: "<script>", amount: "1e9" }))!;
     expect(odd).toMatchObject({ ref: null, amountCents: null });

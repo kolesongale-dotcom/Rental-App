@@ -33,7 +33,7 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
           ) : null}
           {p?.note && <p className="mt-4 whitespace-pre-line">{p.note}</p>}
 
-          <h2 className="sr-bar mt-6">Ways to pay</h2>
+          <h2 className="sr-bar mt-6">Payment methods</h2>
           {p?.options.length ? (
             <ul className="mt-3 grid gap-3">
               {p.options.map((o) => (

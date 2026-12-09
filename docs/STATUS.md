@@ -4,7 +4,7 @@
 
 ### Booking redesign, step 6: one Payment page for tenants and guests (2026-12-08, D-086)
 - **Admin → Payment page** (needs "Company settings"):
-  - the ways you accept money, each a link (https), instructions, or both
+  - payment methods: each needs only a name; a link (https) and a description are optional (owner, 2026-12-08)
   - reorder, hide or remove them
   - a note shown at the top of the page
   - "How this works" opens in a pop-up

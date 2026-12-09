@@ -37,8 +37,7 @@ export const optionInput = z
     url: httpsLink,
     instructions: optText(1000),
     isActive: z.boolean().default(true),
-  })
-  .refine((d) => d.url || d.instructions, { message: "Add a link, instructions, or both.", path: ["instructions"] });
+  });
 
 export async function getPaymentPage(ctx: StaffContext) {
   authorize(ctx, "settings.manage");

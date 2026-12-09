@@ -499,7 +499,7 @@ The listing form and rate plans confused the owner. The guest site should look l
 - **Guest accounts** use their own tables (`GuestAccount`, `GuestSession`) and their own cookie (`rp_guest`, path /stay). Trips are joined to an account by holding the trip, never by matching email, because email addresses aren't verified. No password reset until email is connected; trip links are the fallback.
 
 **D-086 · One Payment page for tenants and guests (owner, D-085 step 6).** The owner asked for "a Payment page that functions for tenants as well as guests" instead of per-listing links. The app still takes no payments (D-020).
-- The company keeps a list of ways to pay (`PaymentOption`: name, https link and/or instructions, order, shown or hidden) and a note. Both are edited in Admin → Payment page.
+- The company keeps a list of payment methods (`PaymentOption`: a required name; an optional https link and optional description; order; shown or hidden) and a note. Both are edited in Admin → Payment page.
 - The public `/pay` page lists them. Links to it carry `ref` (invoice number or confirmation code) and `amount`, which only label the page, are checked against a strict pattern, and are never looked up.
 - **Precedence:**
   - For a lease, its own payment link (D-039) still wins, because staff set it on purpose for that lease; blank means the Payment page.

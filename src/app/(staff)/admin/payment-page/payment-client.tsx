@@ -29,7 +29,7 @@ export function PaymentHelpButton() {
             <DialogDescription>One page where tenants and guests see how to pay you. The app doesn&apos;t take payments itself.</DialogDescription>
           </DialogHeader>
           <ul className="list-disc space-y-2 pl-5 text-sm">
-            <li>Add each way you accept money: a link (a Stripe or PayPal payment page, Venmo…) and/or instructions (&ldquo;Zelle to …&rdquo;, &ldquo;Checks payable to …&rdquo;).</li>
+            <li>Add each way you accept money. Only the name is needed; a link (a Stripe or PayPal payment page, Venmo…) and a description (&ldquo;Zelle to …&rdquo;, &ldquo;Checks payable to …&rdquo;) are optional.</li>
             <li>Tenants reach it from <strong>Pay Online</strong> in their portal and from rent reminder emails. Guests reach it from their trip page and emails once you accept their request.</li>
             <li>Each visit shows what&apos;s being paid: the invoice number or confirmation code, and the amount, so you can match payments.</li>
             <li>A lease with its own payment link still uses that link.</li>
@@ -62,10 +62,10 @@ export function OptionsPanel({ options }: { options: Option[] }) {
   const { submit, pending } = useSubmit(() => setRemove(null));
   return (
     <Section
-      title="Ways to pay"
+      title="Payment methods"
       count={options.length}
       description="Shown in this order."
-      action={<Button size="sm" variant="ghost" onClick={() => setEdit("new")}><Plus aria-hidden /> Add way to pay</Button>}
+      action={<Button size="sm" variant="ghost" onClick={() => setEdit("new")}><Plus aria-hidden /> Add method</Button>}
       flush
     >
       {options.length ? (
@@ -85,7 +85,7 @@ export function OptionsPanel({ options }: { options: Option[] }) {
           ))}
         </ul>
       ) : (
-        <EmptyRow>No ways to pay yet. Until you add one, tenants and guests are told you&apos;ll be in touch about how to pay.</EmptyRow>
+        <EmptyRow>No payment methods yet. Until you add one, tenants and guests are told you&apos;ll be in touch about how to pay.</EmptyRow>
       )}
       {edit && <OptionDialog option={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
       {remove && (
@@ -108,14 +108,14 @@ function OptionDialog({ option, onClose }: { option: Option | null; onClose: () 
   const [v, setV] = useState({ label: option?.label ?? "", url: option?.url ?? "", instructions: option?.instructions ?? "", isActive: option?.isActive ?? true });
   const { submit, pending, errors } = useSubmit(onClose);
   return (
-    <FormDialog open onClose={onClose} title={option ? `Edit ${option.label}` : "Add a way to pay"} description="A link, instructions, or both." submitLabel={option ? "Save" : "Add Way to Pay"} pending={pending} formError={errors.form} onSubmit={() => submit(() => savePaymentOptionAction(option?.id ?? null, v))}>
+    <FormDialog open onClose={onClose} title={option ? `Edit ${option.label}` : "Add a payment method"} description="Only the name is required." submitLabel={option ? "Save" : "Add Method"} pending={pending} formError={errors.form} onSubmit={() => submit(() => savePaymentOptionAction(option?.id ?? null, v))}>
       <StField id="label" label="Name" hint="What people see, like “Zelle”, “Pay by card” or “Check”." error={errors.label}>
         <TextInput id="label" maxLength={60} value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })} invalid={!!errors.label} />
       </StField>
       <StField id="url" label="Link" optional hint="The full address, starting with https://" error={errors.url}>
         <TextInput id="url" type="url" inputMode="url" maxLength={500} value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} invalid={!!errors.url} />
       </StField>
-      <StField id="instructions" label="Instructions" optional hint="For example: “Send to payments@… and put your reference in the note.”" error={errors.instructions}>
+      <StField id="instructions" label="Description" optional hint="For example: “Send to payments@… and put your reference in the note.”" error={errors.instructions}>
         <TextArea id="instructions" rows={3} maxLength={1000} value={v.instructions} onChange={(e) => setV({ ...v, instructions: e.target.value })} invalid={!!errors.instructions} />
       </StField>
       <CheckRow id="isActive" label="Show on the Payment page" checked={v.isActive} onChange={(c) => setV({ ...v, isActive: c })} />
