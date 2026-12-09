@@ -6,9 +6,11 @@ import { hit } from "@/lib/auth/rate-limit";
 import { hashToken } from "@/lib/auth/tokens";
 import { sendMail } from "@/lib/mail";
 import { stayEmail } from "@/lib/mail/templates";
-import { addDays, addMonths, formatRange, fromDb, toDb, type ISODate } from "@/lib/dates";
-import { effectivePricing } from "@/lib/stays/listing";
-import { stayNights } from "@/lib/stays/pricing";
+import { addDays, addMonths, formatRange, fromDb, isISODate, toDb, type ISODate } from "@/lib/dates";
+import type { Bedroom } from "@/lib/stays/listing";
+import { nightsBetween } from "@/lib/stays/pricing";
+import { changeoverProblem, changeoverText, fromPerNight } from "@/lib/stays/range-pricing";
+import type { Prisma } from "@/generated/prisma/client";
 import type { Quote as PriceQuote } from "@/lib/stays/pricing";
 import type { ReservationStatusValue } from "@/lib/stays/reservation";
 import { companyToday } from "../company";
@@ -17,6 +19,7 @@ import { checkoutInput, checkStayDates, createQuote, loadPricedListing, nightsFr
 import { NightsTakenError } from "../st/calendar";
 import { isOverlapError } from "../st/common";
 import { notifyStaff } from "../notify-staff";
+import { addressLine, propertyPin } from "../geocode";
 import { tripNotices } from "../inbox";
 import { formatCents } from "@/lib/money";
 
@@ -43,100 +46,203 @@ export async function siteCompany() {
   return db.company.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true, name: true, guestSiteName: true, phone: true, email: true, timeZone: true } });
 }
 
-// ───────────────────────── Listings ─────────────────────────
+// ───────────────────────── Units on the booking site (D-085) ─────────────────────────
 
 const cardSelect = {
   id: true,
   slug: true,
   title: true,
   subtitle: true,
-  bookingMode: true,
-  minStay: true,
+  unitId: true,
+  petsAllowed: true,
   baseNightlyCents: true,
-  amenities: true,
   unit: { select: { capacity: true, bedrooms: true, bathroomsHalfUnits: true } },
   property: { select: { city: true, state: true } },
-  ratePlans: { select: { id: true, name: true, status: true, isDefault: true, baseNightlyCents: true, minStay: true, maxStay: true, weeklyDiscountBps: true, monthlyDiscountBps: true, cancellationPolicyId: true } },
-  maxStay: true,
-  cancellationPolicyId: true,
+  photos: { orderBy: { position: "asc" }, take: 1, select: { id: true } },
+  stayPrices: { select: { startDate: true, endDate: true, totalCents: true } },
 } as const;
 
-export async function publishedListings() {
+type CardRow = Prisma.ListingGetPayload<{ select: typeof cardSelect }>;
+
+function card(l: CardRow, today: ISODate) {
+  return {
+    id: l.id,
+    slug: l.slug,
+    title: l.title,
+    subtitle: l.subtitle,
+    place: `${l.property.city}, ${l.property.state}`,
+    sleeps: l.unit.capacity ?? 1,
+    bedrooms: l.unit.bedrooms ?? 0,
+    baths: (l.unit.bathroomsHalfUnits ?? 0) / 2,
+    pets: l.petsAllowed,
+    photoId: l.photos[0]?.id ?? null,
+    fromCents: fromPerNight(
+      l.stayPrices.map((r) => ({ startDate: fromDb(r.startDate), endDate: fromDb(r.endDate), totalCents: r.totalCents })),
+      l.baseNightlyCents,
+      today,
+    ),
+  };
+}
+export type UnitCard = ReturnType<typeof card>;
+
+async function siteUnits(companyId: string, today: ISODate) {
+  const rows = await db.listing.findMany({ where: { companyId, status: "published", deletedAt: null }, select: cardSelect, orderBy: [{ title: "asc" }, { id: "asc" }] });
+  return rows.map((l) => ({ ...card(l, today), unitId: l.unitId }));
+}
+
+export const searchInput = z.object({
+  checkIn: z.string().optional(),
+  checkOut: z.string().optional(),
+  adults: z.coerce.number().int().min(0).max(30).optional().catch(undefined),
+  children: z.coerce.number().int().min(0).max(30).optional().catch(undefined),
+});
+
+/**
+ * The booking site's home: every unit, or with a search, the units free for those dates
+ * that sleep everyone, each with its price for the dates.
+ */
+export async function searchUnits(raw: Record<string, string | string[] | undefined>) {
   const company = await siteCompany();
-  if (!company) return { company: null, listings: [] };
-  const rows = await db.listing.findMany({ where: { companyId: company.id, status: "published", deletedAt: null }, select: cardSelect, orderBy: { title: "asc" } });
+  if (!company) return { company: null, units: [], search: null, today: null };
+  const today = await companyToday(company.id);
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const q = searchInput.parse({ checkIn: one(raw.checkIn), checkOut: one(raw.checkOut), adults: one(raw.adults), children: one(raw.children) });
+  const guests = (q.adults ?? 0) + (q.children ?? 0);
+  const dated = !!q.checkIn && !!q.checkOut && isISODate(q.checkIn) && isISODate(q.checkOut) && q.checkOut > q.checkIn && q.checkIn >= today && nightsBetween(q.checkIn, q.checkOut) <= 365;
+  const all = await siteUnits(company.id, today);
+  let units = all.filter((u) => !guests || u.sleeps >= guests).map((u) => ({ ...u, price: null as null | { totalCents: number; approx: boolean; toConfirm: boolean }, note: null as string | null }));
+  if (dated) {
+    const stay = { checkIn: q.checkIn as ISODate, checkOut: q.checkOut as ISODate };
+    const clashes = await db.calendarBlock.findMany({ where: { unitId: { in: units.map((u) => u.unitId) }, status: "active", startDate: { lt: toDb(stay.checkOut) }, endDate: { gt: toDb(stay.checkIn) } }, select: { unitId: true } });
+    const busy = new Set(clashes.map((c) => c.unitId));
+    units = units.filter((u) => !busy.has(u.unitId));
+    for (const u of units) {
+      const l = await loadPricedListing(db, { id: u.id });
+      if (!l) continue;
+      u.note = changeoverProblem(l, stay.checkIn, stay.checkOut);
+      if (u.note) continue;
+      try {
+        const quote = priceStay(l, { ...stay, adults: Math.max(1, q.adults ?? 1), children: q.children ?? 0, pets: 0 }).quote;
+        u.price = { totalCents: quote.totalCents, approx: quote.approx, toConfirm: quote.priceToConfirm };
+      } catch {
+        u.price = null;
+      }
+    }
+  }
   return {
     company,
-    listings: rows.map((l) => {
-      const p = effectivePricing(l, l.ratePlans);
-      return { id: l.id, slug: l.slug, title: l.title, subtitle: l.subtitle, place: `${l.property.city}, ${l.property.state}`, sleeps: l.unit.capacity ?? 1, bedrooms: l.unit.bedrooms ?? 0, baths: (l.unit.bathroomsHalfUnits ?? 0) / 2, fromCents: p.baseNightlyCents, minStay: p.minStay, instant: l.bookingMode === "instant", amenities: l.amenities.slice(0, 4) };
-    }),
+    today,
+    total: all.length,
+    units: units.map(({ unitId: _u, ...rest }) => (void _u, rest)),
+    search: { checkIn: dated ? q.checkIn! : "", checkOut: dated ? q.checkOut! : "", adults: q.adults ?? 2, children: q.children ?? 0, dated, guests },
   };
 }
 
+export type BookingSiteSearch = Awaited<ReturnType<typeof searchUnits>>;
+
+/** A unit's guest page, laid out like the owner's Shore Rentals listing (D-085 step 4). */
 export async function getPublicListing(slug: string) {
   const company = await siteCompany();
   if (!company || !/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  const today = await companyToday(company.id);
   const l = await db.listing.findFirst({
     where: { companyId: company.id, slug, status: "published", deletedAt: null },
     select: {
       ...cardSelect,
       description: true,
+      bedroomDetails: true,
+      amenities: true,
+      activities: true,
+      features: true,
       houseRules: true,
+      additionalInfo: true,
       checkInTime: true,
       checkOutTime: true,
       securityDepositCents: true,
-      advanceNoticeHours: true,
-      bookingWindowDays: true,
-      unitId: true,
+      petDepositCents: true,
+      shortStayDepositCents: true,
+      contactName: true,
+      contactEmail: true,
+      contactPhone: true,
+      monthlyCents: true,
+      changeoverOn: true,
+      checkInWeekday: true,
+      checkOutWeekday: true,
+      changeoverFrom: true,
+      changeoverTo: true,
+      unit: { select: { capacity: true, bedrooms: true, bathroomsHalfUnits: true, squareFeet: true } },
+      property: { select: { id: true, city: true, state: true, address1: true, zip: true, type: true, latitude: true, longitude: true, geocodedAt: true, geocodedFor: true } },
+      photos: { orderBy: { position: "asc" }, select: { id: true, caption: true } },
+      cancellationPolicy: { select: { name: true, summary: true, fullTerms: true } },
       fees: { where: { isActive: true, required: true }, select: { name: true, calc: true, amountCents: true, percentBps: true, feeType: true } },
     },
   });
   if (!l) return null;
-  const p = effectivePricing(l, l.ratePlans);
-  const policy = p.cancellationPolicyId ? await db.cancellationPolicy.findUnique({ where: { id: p.cancellationPolicyId }, select: { name: true, summary: true, fullTerms: true } }) : null;
-  const today = await companyToday(company.id);
+  const units = await siteUnits(company.id, today);
+  const index = units.findIndex((u) => u.id === l.id);
+  const horizon = addMonths(today, 24);
+  const blocks = await db.calendarBlock.findMany({
+    where: { unitId: l.unitId, status: "active", endDate: { gt: toDb(today) }, startDate: { lt: toDb(horizon) } },
+    select: { startDate: true, endDate: true },
+    orderBy: { startDate: "asc" },
+  });
+  const held = blocks.map((b) => ({ start: fromDb(b.startDate), end: fromDb(b.endDate) }));
+  const ranges = l.stayPrices
+    .map((r) => ({ startDate: fromDb(r.startDate), endDate: fromDb(r.endDate), totalCents: r.totalCents }))
+    .filter((r) => r.endDate > today && r.startDate >= today)
+    .sort((a, b) => (a.startDate < b.startDate ? -1 : 1))
+    .map((r) => ({ ...r, reserved: held.some((h) => h.start < r.endDate && r.startDate < h.end) }));
+  const c = card(l, today);
+  const rule = changeoverText(l);
   return {
     company,
     today,
     listing: {
-      id: l.id,
-      slug: l.slug,
-      title: l.title,
-      subtitle: l.subtitle,
+      ...c,
       description: l.description,
-      place: `${l.property.city}, ${l.property.state}`,
-      sleeps: l.unit.capacity ?? 1,
       bedrooms: l.unit.bedrooms ?? 0,
-      baths: (l.unit.bathroomsHalfUnits ?? 0) / 2,
+      squareFeet: l.unit.squareFeet,
+      type: l.property.type,
+      address: addressLine(l.property),
+      pin: await propertyPin(l.property),
+      bedroomDetails: (l.bedroomDetails ?? []) as Bedroom[],
       amenities: l.amenities,
+      activities: l.activities,
+      features: l.features,
       houseRules: l.houseRules,
+      additionalInfo: l.additionalInfo,
       checkInTime: l.checkInTime,
       checkOutTime: l.checkOutTime,
-      instant: l.bookingMode === "instant",
-      fromCents: p.baseNightlyCents,
-      minStay: p.minStay,
-      maxStay: p.maxStay,
-      depositCents: l.securityDepositCents,
-      advanceNoticeHours: l.advanceNoticeHours,
-      bookingWindowDays: l.bookingWindowDays,
+      deposits: { standard: l.securityDepositCents, pets: l.petDepositCents, short: l.shortStayDepositCents },
+      contact: { name: l.contactName, email: l.contactEmail, phone: l.contactPhone },
+      nightlyCents: l.baseNightlyCents,
+      monthlyCents: l.monthlyCents,
+      changeover: rule,
+      changeoverRule: { on: l.changeoverOn, inDay: l.checkInWeekday, outDay: l.checkOutWeekday, from: l.changeoverFrom, to: l.changeoverTo },
+      photos: l.photos,
+      policy: l.cancellationPolicy,
       fees: l.fees,
-      policy,
     },
-    taken: await takenNights(l.unitId, today, addMonths(today, 3)),
+    ranges,
+    held,
+    nav: { index: index + 1, total: units.length, prev: units[(index - 1 + units.length) % units.length]?.slug ?? null, next: units[(index + 1) % units.length]?.slug ?? null },
+    others: units.filter((u) => u.id !== l.id).map(({ unitId: _u, ...rest }) => (void _u, rest)),
   };
 }
 export type PublicListing = NonNullable<Awaited<ReturnType<typeof getPublicListing>>>;
 
-/** Nights that can't be booked between two dates (dates only: no reasons or guest details). */
-async function takenNights(unitId: string, from: ISODate, to: ISODate) {
-  const blocks = await db.calendarBlock.findMany({
-    where: { unitId, status: "active", startDate: { lt: toDb(to) }, endDate: { gt: toDb(from) } },
-    select: { startDate: true, endDate: true },
-  });
-  const out = new Set<string>();
-  for (const b of blocks) for (const n of stayNights(fromDb(b.startDate), fromDb(b.endDate))) if (n >= from && n < to) out.add(n);
-  return [...out].sort();
+/** "What would these dates cost?" on a unit's guest page: price, or why the dates don't work. */
+export async function previewStay(slug: string, input: z.input<typeof stayInput>, ip: string | null) {
+  await limit(`stay-preview:${ip ?? "unknown"}`, 120, 15 * 60);
+  const d = stayInput.parse(input) as StayInput;
+  const company = await siteCompany();
+  if (!company) throw new ValidationError("This place isn't taking bookings right now.");
+  const l = await loadPricedListing(db, { companyId: company.id, slug, status: "published" });
+  if (!l) throw new ValidationError("This place isn't taking bookings right now.");
+  checkStayDates(l, d, await companyToday(company.id), company.timeZone, true);
+  if (!(await nightsFree(db, l.unitId, d))) throw new ValidationError("Some of those nights are already booked. Try other dates.", "checkIn");
+  const q = priceStay(l, d).quote;
+  return { totalCents: q.totalCents, lodgingCents: q.lodgingCents, feeCents: q.feeCents, taxCents: q.taxCents, depositCents: q.depositCents, nights: q.nightCount, approx: q.approx, toConfirm: q.priceToConfirm };
 }
 
 // ───────────────────────── Quote → checkout → reservation ─────────────────────────
@@ -160,11 +266,11 @@ export async function getCheckout(token: string) {
   if (!/^[\w-]{20,100}$/.test(token)) return null;
   const q = await db.quote.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { listing: { select: { title: true, slug: true, subtitle: true, houseRules: true, checkInTime: true, checkOutTime: true, bookingMode: true, paymentDueHours: true, releaseUnpaidDays: true, cancellationPolicyId: true, ratePlans: { select: { id: true, name: true, status: true, isDefault: true, baseNightlyCents: true, minStay: true, maxStay: true, weeklyDiscountBps: true, monthlyDiscountBps: true, cancellationPolicyId: true } }, baseNightlyCents: true, minStay: true, maxStay: true, property: { select: { city: true, state: true } } } } },
+    include: { listing: { select: { title: true, slug: true, subtitle: true, houseRules: true, checkInTime: true, checkOutTime: true, bookingMode: true, paymentDueHours: true, releaseUnpaidDays: true, cancellationPolicyId: true, property: { select: { city: true, state: true } } } } },
   });
   if (!q) return null;
   const l = q.listing;
-  const pid = effectivePricing(l, l.ratePlans).cancellationPolicyId;
+  const pid = l.cancellationPolicyId;
   const policy = pid ? await db.cancellationPolicy.findUnique({ where: { id: pid }, select: { name: true, summary: true, fullTerms: true } }) : null;
   const expired = q.status === "expired" || (q.status === "active" && q.expiresAt <= new Date());
   return {

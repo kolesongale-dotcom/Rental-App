@@ -326,25 +326,39 @@
 }
 
 /*
- * Guest site (.stay-root): structure and type scale adapted from Openfront Rental's
- * storefront (MIT); neutral variant per D-026 (lightness kept, chroma 0). Light only.
- * The shared tokens are re-pointed so shadcn controls take the paper look.
+ * Guest site (.stay-root): structure adapted from Openfront Rental's storefront (MIT).
+ * Since D-085 its colors follow the owner's existing Shore Rentals listing page, at the owner's
+ * request: light gray page, white panel, blue titles and buttons, gray section bars, and a
+ * green/blue availability calendar. No Shore Rentals name, logo or image files are used.
+ * The shared tokens are re-pointed so shadcn controls match. Light only.
  */
 .stay-root {
   color-scheme: light;
-  --stay-paper: oklch(97.3% 0 0);
-  --stay-paper-2: oklch(94.8% 0 0);
-  --stay-paper-3: oklch(91.5% 0 0);
-  --stay-surface: oklch(99.5% 0 0);
-  --stay-ink: oklch(23% 0 0);
-  --stay-ink-2: oklch(37% 0 0);
-  --stay-muted: oklch(49% 0 0);
-  --stay-faint: oklch(65% 0 0);
-  --stay-line: oklch(89% 0 0);
-  --stay-line-strong: oklch(81% 0 0);
-  --stay-accent: oklch(23% 0 0);
-  --stay-accent-hover: oklch(33% 0 0);
-  --stay-on-accent: oklch(98.5% 0 0);
+  --stay-paper: #ffffff;
+  --stay-paper-2: #f2f2f2;
+  --stay-paper-3: #e6e6e6;
+  --stay-surface: #ffffff;
+  --stay-ink: #333333;
+  --stay-ink-2: #444444;
+  --stay-muted: #666666;
+  --stay-faint: #9a9a9a;
+  --stay-line: #dddddd;
+  --stay-line-strong: #c8c8c8;
+  --stay-accent: #2f75c2;
+  --stay-accent-hover: #265f9e;
+  --stay-on-accent: #ffffff;
+  /* Shore Rentals look (D-085) */
+  --sr-page: #efefef;
+  --sr-title: #5b83c2;
+  --sr-link: #2a6496;
+  --sr-info: #5bc0de;
+  --sr-info-hover: #39b3d7;
+  --sr-bar: #dddddd;
+  --sr-cal-bg: #ebe8e0;
+  --sr-free: #008000;
+  --sr-booked: #2e76c2;
+  --sr-ok-text: #3c763d;
+  --sr-rule: #a91721;
   --stay-danger: oklch(48% 0.16 28);
   --stay-danger-soft: oklch(96.5% 0.022 28);
   --stay-ok: oklch(44% 0.1 152);
@@ -371,33 +385,31 @@
   --accent-foreground: var(--stay-ink);
   --border: var(--stay-line);
   --input: var(--stay-line-strong);
-  --ring: oklch(35% 0 0);
-  --radius: 0.75rem;
+  --ring: #2f75c2;
+  --radius: 0.25rem;
 
   min-height: 100dvh;
-  background: var(--stay-paper);
+  background: var(--sr-page);
   color: var(--stay-ink);
-  font-family: var(--font-geist-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-feature-settings: "ss01", "cv11";
-  line-height: 1.6;
+  font-family: Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
 }
 .stay-root :focus-visible {
-  outline: 3px solid oklch(35% 0 0);
+  outline: 3px solid #2f75c2;
   outline-offset: 3px;
 }
 .stay-shell {
-  width: min(100% - 2 * var(--stay-gutter), 82rem);
+  width: min(100% - 2 * var(--stay-gutter), 72rem);
   margin-inline: auto;
 }
 .stay-display {
-  font-family: var(--font-stay-display), "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   font-weight: 400;
-  font-variation-settings: "SOFT" 50;
-  letter-spacing: -0.022em;
-  line-height: 1.04;
+  color: var(--sr-title);
+  line-height: 1.2;
 }
-.stay-h1 { font-size: clamp(2.5rem, 5.2vw, 4.4rem); }
-.stay-h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); }
+.stay-h1 { font-size: clamp(1.5rem, 3vw, 1.75rem); }
+.stay-h2 { font-size: 1.375rem; }
 .stay-overline {
   font-size: 0.75rem;
   font-weight: 650;
@@ -407,9 +419,8 @@
 }
 .stay-card {
   background: var(--stay-surface);
-  border: 1px solid var(--stay-line);
-  border-radius: 18px;
-  box-shadow: var(--stay-shadow-sm);
+  border: 1px solid var(--stay-line-strong);
+  border-radius: 2px;
 }
 .stay-card-raised { box-shadow: var(--stay-shadow); }
 .stay-button {
@@ -417,9 +428,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: 2.9rem;
-  padding: 0 1.4rem;
-  border-radius: 999px;
+  min-height: 2.5rem;
+  padding: 0 1.1rem;
+  border-radius: 3px;
   background: var(--stay-accent);
   color: var(--stay-on-accent);
   font-weight: 600;
@@ -432,10 +443,61 @@
 .stay-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .stay-button-large { min-height: 3.35rem; font-size: 1rem; }
 .stay-button-quiet {
-  background: transparent;
+  background: #ffffff;
   color: var(--stay-ink);
   border: 1px solid var(--stay-line-strong);
 }
+/* Shore-style pieces (D-085) */
+.sr-panel { background: #ffffff; }
+.sr-bar {
+  background: var(--sr-bar);
+  padding: 0.55rem 0.75rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #111111;
+}
+.sr-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.6rem;
+  padding: 0 0.5rem;
+  border-radius: 3px;
+  background: var(--sr-info);
+  color: #ffffff;
+  font-size: 0.75rem;
+}
+.sr-info:hover { background: var(--sr-info-hover); }
+.sr-link { color: var(--sr-link); }
+.sr-link:hover { text-decoration: underline; }
+.sr-nav-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.4rem;
+  padding: 0 1.1rem;
+  background: #2f75c2;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.sr-nav-button:hover { background: #265f9e; }
+.sr-cal { background: var(--sr-cal-bg); border: 1px solid #d3cfc4; border-radius: 4px; padding: 0.35rem; }
+.sr-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.75rem;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.8rem;
+  border: 1px solid #d8c9a3;
+}
+.sr-day-free { background: var(--sr-free); }
+.sr-day-booked { background: var(--sr-booked); border-color: #acd0eb; }
+.sr-day-in { background: linear-gradient(135deg, var(--sr-info) 50%, var(--sr-booked) 50%); }
+.sr-day-out { background: linear-gradient(135deg, var(--sr-booked) 50%, var(--sr-info) 50%); }
+.sr-day-picked { outline: 2px solid #f0ad4e; outline-offset: -2px; }
+.sr-day-past { background: #d6d2c8; color: #8f8b82; border-color: #d6d2c8; }
 .stay-button-quiet:hover { background: var(--stay-paper-2); }
 .stay-root input,
 .stay-root select,

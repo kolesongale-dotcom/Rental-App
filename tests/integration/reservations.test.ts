@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { memoryOutbox } from "@/lib/mail";
 import { addDays, todayIn } from "@/lib/dates";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
-import { requestQuote, reserve, getCheckout, getTrip, sendGuestMessage, findTrip, getPublicListing, publishedListings } from "@/server/stay/site";
+import { requestQuote, reserve, getCheckout, getTrip, sendGuestMessage, findTrip, getPublicListing, searchUnits } from "@/server/stay/site";
 import { runStayJobs } from "@/server/st/booking";
 import { changeReservation, createReservation, getReservation, recordStayPayment, reservationTable, voidStayPayment } from "@/server/st/reservations";
 import { conversationTable, getGuest, guestTable, sendHostMessage, unreadCount, updateGuest } from "@/server/st/guests";
@@ -51,10 +51,10 @@ describe("guest checkout", () => {
   let resId = "";
 
   it("lists published places and prices a quote", async () => {
-    const site = await publishedListings();
-    expect(site.listings.map((l) => l.slug).sort()).toEqual(["bay-cottage", "garden-suite"]);
+    const site = await searchUnits({});
+    expect(site.units.map((l) => l.slug).sort()).toEqual(["bay-cottage", "garden-suite"]);
     const page = await getPublicListing("garden-suite");
-    expect(page?.listing).toMatchObject({ title: "Garden Suite", place: "Lancaster, PA", instant: true });
+    expect(page?.listing).toMatchObject({ title: "Garden Suite", place: "Lancaster, PA" });
     expect(page?.listing).not.toHaveProperty("unitId");
     expect(await getPublicListing("nope")).toBeNull();
   });

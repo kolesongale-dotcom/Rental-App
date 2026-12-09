@@ -487,3 +487,8 @@ The listing form and rate plans confused the owner. The guest site should look l
    We match its look and colors (the owner asked), but not Shore Rentals' name, logo or image files.
 5. **Requests only.** The guest sends a request, and the dates are held: "We'll reply within 72 hours." Staff accept or decline. Payment is arranged by people, not the app. An unanswered request keeps holding the dates, and staff get a reminder after 72 hours. Guests can keep using the private trip link, or make an account with a password to see all their trips.
 6. **Payments page** shared by tenants and guests (later).
+
+### D-085 notes (steps 3–4)
+- The guest site's colors and type follow the owner's Shore Rentals page. This is an owner-requested exception to D-026, the neutral Openfront look. No Shore Rentals name, logo or image files are used, and the icons are lucide.
+- The rental's full street address and map are public on its page, as on the Shore Rentals page. (Trip pages used to show the address only after confirmation.)
+- Map pins come from OpenStreetMap: Nominatim for the lookup, which is cached on Property with the address it was found for, and its tiles for the map. Only the street address is sent.

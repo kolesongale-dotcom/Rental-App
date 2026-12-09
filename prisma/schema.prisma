@@ -268,23 +268,29 @@ enum PropertyStatus {
 }
 
 model Property {
-  id        String         @id @default(cuid())
-  companyId String
-  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name      String
-  slug      String
-  type      PropertyType   @default(single_family)
-  status    PropertyStatus @default(active)
-  address1  String
-  address2  String?
-  city      String
-  state     String         @db.Char(2)
-  zip       String
-  phone     String?
-  notes     String?
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
-  deletedAt DateTime?
+  id          String         @id @default(cuid())
+  companyId   String
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  slug        String
+  type        PropertyType   @default(single_family)
+  status      PropertyStatus @default(active)
+  address1    String
+  address2    String?
+  city        String
+  state       String         @db.Char(2)
+  zip         String
+  phone       String?
+  notes       String?
+  /// Map pin for the booking site (D-085), looked up from the address; null until found.
+  latitude    Float?
+  longitude   Float?
+  /// When the address was last looked up (found or not), so a failed lookup isn't retried on every visit.
+  geocodedAt  DateTime?
+  geocodedFor String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  deletedAt   DateTime?
 
   units             Unit[]
   access            PropertyAccess[]

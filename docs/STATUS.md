@@ -1,6 +1,30 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), steps 1–2 of 6 done. Multiple roles per user is deferred.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), steps 1–4 of 6 done. Multiple roles per user is deferred.
+
+### Booking redesign, steps 3–4: guest home and unit page (2026-12-08)
+- The guest site (`/stay`) now looks like the owner's Shore Rentals listing page, as asked:
+  - light gray page and white panel
+  - blue titles and buttons
+  - gray section bars
+- **Home:** search by check-in, check-out, adults and children. Units that are booked or too small are hidden, and each remaining unit shows its price for those dates. Each card shows photo, sleeps, beds, baths, pets Yes/No, "from $X / night" and View.
+- **Unit page:**
+  - Prev / "n of N" / Next
+  - photo slider with thumbnails
+  - Details strip
+  - description
+  - a **Pricing & availability** pop-up, generated from the set prices and the calendar ("Reserved" or the price)
+  - Bedroom Details cards
+  - Rental Location with an OpenStreetMap map
+  - Check In - Check Out Time
+  - Additional Information, with deposits and house rules
+  - Fees & Policy
+  - Amenities, Features and Activities with icons
+  - More Rentals
+  - the sticky **Contact & Prices** box: calendar in the Shore colors (Available green, Booked blue, CheckIn/CheckOut halves), Expand Calendar, guests, the live price "approx.", Request dates, and the contact details that are switched on
+- Map pins come from the property address via OpenStreetMap's Nominatim, looked up once and kept on the property (migration `20261208190000_property_map`). Only the address is sent. `GEOCODER=off` turns the lookup off.
+- New dependency: `leaflet`.
+- Checked: `tests/integration/prices.test.ts` (search hides booked or small units; the pop-up data marks reserved periods). Looked at in a browser on the dev seed: the home page, the unit page, picking dates (price shown), the pop-up, and request → checkout.
 
 ### Booking redesign, step 2: date-range prices (2026-12-08)
 - Migration `20261208180000_stay_prices`: a `StayPrice` table (a total for a check-in → check-out range; ranges on a unit can't overlap, enforced by the database), monthly price and changeover-rule columns on `Listing`. Each default rate plan's nightly price was copied to its unit.

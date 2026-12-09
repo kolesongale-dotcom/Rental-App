@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requestMeta } from "@/lib/request";
 import { toFormState } from "@/server/action-result";
-import { findTrip, requestQuote, reserve, sendGuestMessage } from "@/server/stay/site";
+import { findTrip, previewStay, requestQuote, reserve, sendGuestMessage } from "@/server/stay/site";
 import { signAgreement } from "@/server/st/stay-ops";
 import type { FormState } from "@/server/validation";
 
@@ -22,6 +22,17 @@ export async function requestQuoteAction(listingSlug: string, input: unknown): P
     const { ip } = await requestMeta();
     const q = await requestQuote(slug.parse(listingSlug), plain.parse(input) as never, ip);
     return { ok: true, message: "Checking out…", values: { token: q.token } };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+/** The Contact & Prices box: are these dates free, and roughly what do they cost? */
+export async function previewStayAction(listingSlug: string, input: unknown): Promise<FormState> {
+  try {
+    const { ip } = await requestMeta();
+    const p = await previewStay(slug.parse(listingSlug), plain.parse(input) as never, ip);
+    return { ok: true, values: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) };
   } catch (e) {
     return toFormState(e);
   }

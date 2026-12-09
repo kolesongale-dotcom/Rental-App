@@ -9,7 +9,7 @@ import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { weekdayOf } from "@/lib/stays/range-pricing";
 import { checkPrice, saveBookingPage, setBookingVisible } from "@/server/st/listings";
 import { deletePriceRanges, fillPriceRanges, getPrices, pricesOverview, savePriceRange, savePriceSettings } from "@/server/st/prices";
-import { requestQuote } from "@/server/stay/site";
+import { getPublicListing, requestQuote, searchUnits } from "@/server/stay/site";
 import { ValidationError } from "@/server/errors";
 import { buildWorld, signIn } from "../support/fixtures";
 
@@ -107,5 +107,37 @@ describe("prices on a unit", () => {
     expect(rows[0]).toMatchObject({ setUp: true, nightlyCents: 20000, changeover: "Saturday to Saturday, all year" });
     expect(rows[0].upcoming).toBe(4);
     expect((await pricesOverview(owner)).find((r) => r.id === other)?.setUp).toBe(false);
+  });
+});
+
+describe("booking site search and unit page (D-085 steps 3–4)", () => {
+  it("lists the unit with its cheapest night, pets and photo-less card", async () => {
+    const site = await searchUnits({});
+    const u = site.units.find((x) => x.slug === slug)!;
+    expect(u).toMatchObject({ title: "Beach Condo", sleeps: 8, pets: false, photoId: null, price: null });
+    expect(u.fromCents).toBe(20000); // nightly 200 beats ~$443/night weeks
+  });
+
+  it("hides units that are too small or booked for the dates, and prices the rest", async () => {
+    expect((await searchUnits({ adults: "6", children: "3" })).units.find((x) => x.slug === slug)).toBeUndefined();
+    const free = await searchUnits({ checkIn: addDays(s1, 21), checkOut: addDays(s1, 28), adults: "2" });
+    expect(free.search?.dated).toBe(true);
+    expect(free.units.find((x) => x.slug === slug)?.price).toMatchObject({ totalCents: 275000, toConfirm: false });
+    // A held stay hides the unit for overlapping dates.
+    await db.calendarBlock.create({ data: { companyId: w.company.id, unitId: unit, propertyId: w.propA.id, reason: "owner_block", startDate: new Date(`${addDays(s1, 21)}T00:00:00Z`), endDate: new Date(`${addDays(s1, 24)}T00:00:00Z`), status: "active" } });
+    expect((await searchUnits({ checkIn: addDays(s1, 22), checkOut: addDays(s1, 26) })).units.find((x) => x.slug === slug)).toBeUndefined();
+    // Bad or past dates are ignored, not an error.
+    expect((await searchUnits({ checkIn: "2001-01-01", checkOut: "nonsense" })).search?.dated).toBe(false);
+  });
+
+  it("the unit page lists periods as priced or reserved, with Prev/Next and other units", async () => {
+    const page = (await getPublicListing(slug))!;
+    expect(page.ranges.find((r) => r.startDate === addDays(s1, 21))?.reserved).toBe(true);
+    expect(page.ranges.find((r) => r.startDate === s1)?.reserved).toBe(false);
+    expect(page.held).toContainEqual({ start: addDays(s1, 21), end: addDays(s1, 24) });
+    expect(page.listing.pin).toBeNull(); // no map lookups in tests
+    expect(page.nav.index).toBeGreaterThan(0);
+    expect(page.listing).not.toHaveProperty("unitId");
+    expect(page.others.every((o) => o.id !== listingId)).toBe(true);
   });
 });
