@@ -166,6 +166,9 @@ export const GLOBAL_MODELS = [
   "TenantAccount",
   "TenantSession",
   "TenantToken",
+  // D-085 booking-site guest accounts: only src/server/stay/accounts.ts and guest-session.ts touch these.
+  "GuestAccount",
+  "GuestSession",
   // D-084: each notice belongs to one person; src/server/inbox.ts reads them by userId, tenantId or stay only.
   "Notification",
 ] as const;

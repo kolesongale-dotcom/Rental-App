@@ -29,26 +29,28 @@ test("guest books → trip page → message; staff reply, payment, cancel", asyn
   const guestCtx = await browser.newContext();
   const guest = await guestCtx.newPage();
   await guest.goto("/stay");
-  await guest.getByRole("link", { name: /Ridge Road Cabin/ }).first().click();
-  await expect(guest.getByRole("heading", { name: "Ridge Road Cabin", level: 1 })).toBeVisible();
-  await guest.getByLabel("Check-in").fill(checkIn);
-  await guest.getByLabel("Check-out").fill(checkOut);
-  await guest.getByRole("button", { name: "See the full price" }).click();
+  await guest.getByRole("link", { name: "View Cabin" }).first().click();
+  await expect(guest.getByRole("heading", { name: "Cabin", level: 1 })).toBeVisible();
+  await guest.waitForLoadState("networkidle"); // filling before hydration loses the dates
+  await guest.getByLabel("Check in", { exact: true }).fill(checkIn);
+  await guest.getByLabel("Check out", { exact: true }).fill(checkOut);
+  await expect(guest.getByText("Dates Available")).toBeVisible({ timeout: 20_000 });
+  await guest.getByRole("button", { name: "Request dates" }).click();
   await expect(guest).toHaveURL(/\/stay\/checkout\//, { timeout: 20_000 });
-  await expect(guest.getByRole("heading", { name: "Confirm and book" })).toBeVisible();
+  await expect(guest.getByRole("heading", { name: "Request these dates" })).toBeVisible();
   await expect(guest.getByText("3 nights")).toBeVisible();
 
   // Missing consent is refused next to the box.
   await guest.getByLabel("First name").fill("Casey");
   await guest.getByLabel("Last name").fill(`Test ${run}`);
-  await guest.getByLabel("Email").fill(`casey.${run}@example.com`);
-  await guest.getByRole("button", { name: "Book now" }).click();
+  await guest.getByLabel("Email", { exact: true }).fill(`casey.${run}@example.com`);
+  await guest.getByRole("button", { name: "Send request" }).click();
   await expect(guest.getByText("Please accept the house rules and cancellation policy.")).toBeVisible();
   await guest.getByLabel(/I agree to the house rules/).check();
-  await guest.getByRole("button", { name: "Book now" }).click();
+  await guest.getByRole("button", { name: "Send request" }).click();
   await expect(guest).toHaveURL(/\/stay\/trips\/[\w-]+$/, { timeout: 20_000 });
   const tripUrl = guest.url();
-  await expect(guest.getByText("You're booked")).toBeVisible();
+  await expect(guest.getByText("Request sent")).toBeVisible();
   const code = (await guest.getByText(/^Confirmation R/).textContent())!.replace("Confirmation", "").trim();
   expect(code).toMatch(/^R[A-Z0-9]{7}$/);
 
@@ -69,6 +71,11 @@ test("guest books → trip page → message; staff reply, payment, cancel", asyn
   await staff.getByRole("link", { name: "Reservation", exact: true }).click();
   await expect(staff.getByRole("heading", { name: `Casey Test ${run}`, level: 1 })).toBeVisible();
   await expect(staff.getByText(code).first()).toBeVisible();
+
+  // D-085: guests only request; staff accept (the price box keeps the quoted total).
+  await staff.getByRole("button", { name: "Accept Request" }).click();
+  await staff.getByRole("dialog").getByRole("button", { name: "Accept Request" }).click();
+  await expect(staff.getByRole("dialog")).toHaveCount(0);
 
   await staff.getByRole("button", { name: "Record payment" }).click();
   await staff.getByLabel("Amount").fill("100.00");

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Send } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useSubmit } from "@/components/lt/form";
-import { findTripAction, guestMessageAction, reserveAction, signAgreementAction } from "@/app/stay/actions";
+import { findTripAction, guestAccessAction, guestMessageAction, guestSignOutAction, reserveAction, saveTripAction, signAgreementAction } from "@/app/stay/actions";
 
 const input = "h-11 w-full rounded-xl border border-[var(--stay-line-strong)] px-3 aria-[invalid=true]:border-[var(--stay-danger)]";
 
@@ -26,9 +26,9 @@ function Field({ id, label, error, hint, optional, children }: { id: string; lab
 const FormError = ({ text }: { text?: string }) => (text ? <p role="alert" className="rounded-xl bg-[var(--stay-danger-soft)] px-3 py-2 text-sm text-[var(--stay-danger)]">{text}</p> : null);
 
 // Adapted from Openfront Rental (MIT): guest checkout.
-export function CheckoutForm({ token, instant }: { token: string; instant: boolean }) {
+export function CheckoutForm({ token, signedInAs }: { token: string; signedInAs: string | null }) {
   const router = useRouter();
-  const [v, setV] = useState({ firstName: "", lastName: "", email: "", phone: "", guestNotes: "", acceptTerms: false });
+  const [v, setV] = useState({ firstName: "", lastName: "", email: signedInAs ?? "", phone: "", guestNotes: "", acceptTerms: false, password: "" });
   const set = (k: "firstName" | "lastName" | "email" | "phone" | "guestNotes") => (e: { target: { value: string } }) => setV((p) => ({ ...p, [k]: e.target.value }));
   const { submit, pending, errors } = useSubmit((r) => router.push(String(r.values?.path)), { quiet: true });
   const a = (k: string) => ({ "aria-invalid": !!errors[k], "aria-describedby": errors[k] ? `${k}-error` : undefined });
@@ -44,6 +44,13 @@ export function CheckoutForm({ token, instant }: { token: string; instant: boole
       <Field id="guestNotes" label="Note for the host" optional error={errors.guestNotes}>
         <textarea id="guestNotes" rows={3} className={`${input} h-auto py-2`} value={v.guestNotes} onChange={set("guestNotes")} placeholder="Arrival time, who's coming, questions" maxLength={2000} />
       </Field>
+      {signedInAs ? (
+        <p className="text-sm text-[var(--stay-muted)]">This trip will be saved to your account ({signedInAs}).</p>
+      ) : (
+        <Field id="password" label="Password to save this trip to an account" optional error={errors.password} hint="Choose one (10+ characters) to make an account, or enter yours if you have one. Without it, your private trip link still works.">
+          <input id="password" type="password" autoComplete="new-password" className={input} value={v.password} onChange={(e) => setV((p) => ({ ...p, password: e.target.value }))} {...a("password")} />
+        </Field>
+      )}
       <div className="grid gap-1.5">
         <label className="flex items-start gap-3 text-sm">
           <input id="acceptTerms" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--stay-accent)]" checked={v.acceptTerms} onChange={(e) => setV((p) => ({ ...p, acceptTerms: e.target.checked }))} {...a("acceptTerms")} />
@@ -52,9 +59,9 @@ export function CheckoutForm({ token, instant }: { token: string; instant: boole
         {errors.acceptTerms && <p id="acceptTerms-error" className="text-sm text-[var(--stay-danger)]">{errors.acceptTerms}</p>}
       </div>
       <button type="submit" className="stay-button stay-button-large w-full sm:w-auto" disabled={pending}>
-        {pending && <Spinner />} {instant ? "Book now" : "Send request"}
+        {pending && <Spinner />} Send request
       </button>
-      <p className="text-xs text-[var(--stay-muted)]">No card is taken here. {instant ? "After booking you get a link to pay the host." : "If the host accepts, you get a link to pay."}</p>
+      <p className="text-xs text-[var(--stay-muted)]">No payment now. Your dates are held and we&apos;ll reply within 72 hours.</p>
     </form>
   );
 }
@@ -118,4 +125,45 @@ export function SignAgreementForm({ token, version, suggested, withDocument = fa
       <button type="submit" className="stay-button w-full sm:w-auto" disabled={pending}>{pending && <Spinner />} Sign agreement</button>
     </form>
   );
+}
+
+/** Sign in or make an account on the booking site (D-085). With `tripToken`, that trip is saved to it too. */
+export function AccountForm({ tripToken, defaultEmail = "" }: { tripToken?: string; defaultEmail?: string }) {
+  const router = useRouter();
+  const [v, setV] = useState({ email: defaultEmail, password: "", mode: "sign_in" as "sign_in" | "create" });
+  const { submit, pending, errors } = useSubmit(() => router.refresh(), { quiet: true });
+  return (
+    <form noValidate onSubmit={(e) => { e.preventDefault(); submit(() => guestAccessAction(v, tripToken)); }} className="grid gap-4">
+      <FormError text={errors.form} />
+      <fieldset className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        <legend className="sr-only">Do you have an account?</legend>
+        <label className="flex items-center gap-2"><input type="radio" name="mode" checked={v.mode === "sign_in"} onChange={() => setV((p) => ({ ...p, mode: "sign_in" }))} />I have an account</label>
+        <label className="flex items-center gap-2"><input type="radio" name="mode" checked={v.mode === "create"} onChange={() => setV((p) => ({ ...p, mode: "create" }))} />Make an account</label>
+      </fieldset>
+      <Field id="acct-email" label="Email" error={errors.email}>
+        <input id="acct-email" type="email" autoComplete="email" className={input} value={v.email} onChange={(e) => setV((p) => ({ ...p, email: e.target.value }))} aria-invalid={!!errors.email} />
+      </Field>
+      <Field id="acct-password" label="Password" error={errors.password} hint={v.mode === "create" ? "At least 10 characters." : undefined}>
+        <input id="acct-password" type="password" autoComplete={v.mode === "create" ? "new-password" : "current-password"} className={input} value={v.password} onChange={(e) => setV((p) => ({ ...p, password: e.target.value }))} aria-invalid={!!errors.password} />
+      </Field>
+      <button type="submit" className="stay-button w-full sm:w-auto" disabled={pending}>{pending && <Spinner />} {v.mode === "create" ? "Make account" : "Sign in"}{tripToken ? " and save this trip" : ""}</button>
+    </form>
+  );
+}
+
+export function SaveTripButton({ tripToken }: { tripToken: string }) {
+  const router = useRouter();
+  const { submit, pending, errors } = useSubmit(() => router.refresh(), { quiet: true });
+  return (
+    <div className="grid gap-2">
+      <FormError text={errors.form} />
+      <button type="button" className="stay-button w-full sm:w-auto" disabled={pending} onClick={() => submit(() => saveTripAction(tripToken))}>{pending && <Spinner />} Save to my account</button>
+    </div>
+  );
+}
+
+export function SignOutButton() {
+  const router = useRouter();
+  const { submit, pending } = useSubmit(() => router.refresh(), { quiet: true });
+  return <button type="button" className="stay-button stay-button-quiet" disabled={pending} onClick={() => submit(() => guestSignOutAction())}>{pending && <Spinner />} Sign out</button>;
 }

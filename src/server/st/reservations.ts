@@ -16,6 +16,7 @@ import { NightsTakenError } from "./calendar";
 import { onStayClosed, onStayConfirmed } from "./stay-ops";
 import { notifyCancelled } from "./stay-notices";
 import { openTasks } from "./tasks";
+import { parseDollars } from "@/lib/money";
 import { dollarsToCents, isOverlapError, listParams, optText, pageSlice, reqText, yesNo } from "./common";
 
 /** Staff side of reservations (adapted from Openfront Rental's reservations workspace, MIT). */
@@ -139,6 +140,8 @@ export async function getReservation(ctx: StaffContext, id: string) {
     listing: r.listing,
     lines: r.lines.map((l) => ({ id: l.id, kind: l.kind, date: l.date ? fromDb(l.date) : null, description: l.description, amountCents: l.amountCents })),
     discountCents: r.discountCents,
+    adjustmentCents: r.adjustmentCents,
+    priceToConfirm: !!(r.bookingSnapshot as { quote?: { priceToConfirm?: boolean } } | null)?.quote?.priceToConfirm,
     lodgingCents: r.lodgingCents,
     feeCents: r.feeCents,
     taxCents: r.taxCents,
@@ -242,13 +245,34 @@ async function releaseNights(tx: Tx, reservationId: string, userId: string) {
   await tx.calendarBlock.updateMany({ where: { reservationId, status: "active" }, data: { status: "released", releasedAt: new Date(), releasedById: userId } });
 }
 
-export const opInput = z.object({ op: z.enum(["approve", "decline", "check_in", "check_out", "no_show", "cancel"]), reason: optText(500), notifyGuest: yesNo });
+export const opInput = z.object({
+  op: z.enum(["approve", "decline", "check_in", "check_out", "no_show", "cancel"]),
+  reason: optText(500),
+  notifyGuest: yesNo,
+  /** D-085: accepting a request can set the total (e.g. when the price was "to be confirmed"). */
+  total: z
+    .union([z.string(), z.number()])
+    .optional()
+    .nullable()
+    .transform((v, c) => {
+      if (v == null || String(v).trim() === "") return null; // blank: keep the quoted price
+      const cents = parseDollars(v);
+      if (cents === null || cents < 0) {
+        c.addIssue({ code: "custom", message: "Enter an amount of $0 or more.", path: [] });
+        return z.NEVER;
+      }
+      return cents;
+    }),
+});
 
 export async function changeReservation(ctx: StaffContext, id: string, input: z.input<typeof opInput>, ip?: string) {
   const d = opInput.parse(input);
-  const r = await scopedDb(ctx).reservation.findFirst({ where: { id }, select: { id: true, propertyId: true, status: true, checkIn: true, checkOut: true, confirmationCode: true } });
+  const r = await scopedDb(ctx).reservation.findFirst({ where: { id }, select: { id: true, propertyId: true, status: true, checkIn: true, checkOut: true, confirmationCode: true, totalCents: true, bookingSnapshot: true } });
   if (!r) throw new NotFoundError();
   authorize(ctx, "reservations.manage", { propertyId: r.propertyId });
+  const toConfirm = !!(r.bookingSnapshot as { quote?: { priceToConfirm?: boolean } } | null)?.quote?.priceToConfirm;
+  const newTotal = d.op === "approve" && d.total !== null && d.total !== r.totalCents ? d.total : null;
+  if (d.op === "approve" && toConfirm && (d.total === null || d.total <= 0)) throw new ValidationError("This request's price was “to be confirmed”. Enter the total you're charging.", "total");
   const today = await companyToday(ctx.companyId);
   const status = r.status as ReservationStatusValue;
   if (!allowedOps({ status, checkIn: fromDb(r.checkIn), checkOut: fromDb(r.checkOut) }, today).includes(d.op as ReservationOp)) throw new ValidationError("That can't be done to this reservation now. Reload the page.");
@@ -256,7 +280,7 @@ export async function changeReservation(ctx: StaffContext, id: string, input: z.
   const now = new Date();
   const terms = d.op === "approve" ? paymentTerms(await db.listing.findFirstOrThrow({ where: { reservations: { some: { id } } }, select: { paymentDueHours: true, releaseUnpaidDays: true } }), now) : null;
   const data: Prisma.ReservationUpdateInput = {
-    approve: { status: "confirmed" as const, decidedAt: now, decidedById: ctx.userId, ...terms },
+    approve: { status: "confirmed" as const, decidedAt: now, decidedById: ctx.userId, ...terms, ...(newTotal !== null ? { totalCents: newTotal, adjustmentCents: { increment: newTotal - r.totalCents } } : {}) },
     decline: { status: "declined" as const, decidedAt: now, decidedById: ctx.userId, cancelReason: d.reason },
     check_in: { status: "in_stay" as const, checkedInAt: now },
     check_out: { status: "completed" as const, checkedOutAt: now },
@@ -267,12 +291,14 @@ export async function changeReservation(ctx: StaffContext, id: string, input: z.
     // Status moves only from what we read (no lost updates if two people click at once).
     const moved = await tx.reservation.updateMany({ where: { id, status }, data: data as Prisma.ReservationUpdateManyMutationInput });
     if (moved.count !== 1) throw new ValidationError("Someone else just changed this reservation. Reload the page.");
+    // Money lines are append-only: a new price is one more line for the difference.
+    if (newTotal !== null) await tx.reservationLine.create({ data: { reservationId: id, kind: "adjustment", description: toConfirm ? "Price confirmed by host" : "Price set by host", amountCents: newTotal - r.totalCents, sortOrder: 900 } });
     if (d.op === "decline" || d.op === "cancel" || d.op === "no_show") {
       await releaseNights(tx, id, ctx.userId);
       await onStayClosed(tx, id, d.op === "decline" ? "declined" : d.op === "cancel" ? "cancelled" : "no_show", ctx.userId);
     }
     if (d.op === "approve") await onStayConfirmed(tx, id, ctx.userId);
-    await audit({ action: `reservation.${d.op}`, actorId: ctx.userId, companyId: ctx.companyId, targetType: "Reservation", targetId: id, propertyId: r.propertyId, meta: { code: r.confirmationCode, from: status, reason: d.reason }, ip }, tx);
+    await audit({ action: `reservation.${d.op}`, actorId: ctx.userId, companyId: ctx.companyId, targetType: "Reservation", targetId: id, propertyId: r.propertyId, meta: { code: r.confirmationCode, from: status, reason: d.reason, ...(newTotal !== null ? { totalCents: newTotal, wasCents: r.totalCents } : {}) }, ip }, tx);
   });
   const email = d.op === "approve" ? "approved" : d.op === "decline" ? "declined" : d.op === "cancel" && d.notifyGuest ? "cancelled" : null;
   if (email) await sendStatusEmail(id, email).catch(() => undefined);

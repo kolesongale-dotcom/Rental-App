@@ -302,6 +302,12 @@ export async function reserve(token: string, input: z.input<typeof checkoutInput
 
 // ───────────────────────── Trips ─────────────────────────
 
+/** The reservation a trip link opens, or null. */
+export async function tripReservationId(token: string) {
+  if (!/^[\w-]{20,100}$/.test(token)) return null;
+  return (await db.reservation.findUnique({ where: { tripTokenHash: hashToken(token) }, select: { id: true } }))?.id ?? null;
+}
+
 async function tripByToken(token: string) {
   if (!/^[\w-]{20,100}$/.test(token)) return null;
   return db.reservation.findUnique({
@@ -363,6 +369,7 @@ export async function getTrip(token: string) {
     host: { name: r.company.guestSiteName || r.company.name, phone: r.company.phone, email: r.company.email },
     agreement: r.agreements[0] ?? null,
     deposit: r.deposit,
+    accountId: r.guestAccountId,
   };
 }
 export type Trip = NonNullable<Awaited<ReturnType<typeof getTrip>>>;

@@ -7,8 +7,9 @@ import { timeText } from "@/lib/stays/listing";
 import { getTrip, type Trip } from "@/server/stay/site";
 import { Thread } from "@/components/st/reservation-widgets";
 import { RulesList } from "@/components/stay/rules";
-import { GuestReply } from "@/components/stay/guest-forms";
+import { AccountForm, GuestReply, SaveTripButton } from "@/components/stay/guest-forms";
 import { noticeTime } from "@/components/notices/format";
+import { getGuestAccount } from "@/lib/auth/guest-session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your trip", referrer: "no-referrer", robots: { index: false, follow: false } };
@@ -29,7 +30,7 @@ const when = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_Yor
 
 function StatusBanner({ t }: { t: Trip }) {
   const s = {
-    pending: { icon: Hourglass, tone: "bg-[var(--stay-warn-soft)]", title: "Request sent", body: "The host will accept or decline soon. We'll email you either way; nothing is owed until then." },
+    pending: { icon: Hourglass, tone: "bg-[var(--stay-warn-soft)]", title: "Request sent", body: "Your dates are held. We'll reply within 72 hours. Nothing is owed until we accept, and then we'll arrange payment with you." },
     confirmed: { icon: CircleCheck, tone: "bg-[var(--stay-ok-soft)]", title: "You're booked", body: "See you soon. Your stay details and payment are below." },
     in_stay: { icon: CircleCheck, tone: "bg-[var(--stay-ok-soft)]", title: "Enjoy your stay", body: "Message the host below if you need anything." },
     completed: { icon: CircleCheck, tone: "bg-[var(--stay-paper-2)]", title: "Thanks for staying", body: "We hope to see you again." },
@@ -53,6 +54,7 @@ function StatusBanner({ t }: { t: Trip }) {
 export default async function TripPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const t = await getTrip(token);
+  const me = await getGuestAccount();
   if (!t)
     return (
       <div className="stay-shell max-w-xl py-16 text-center">
@@ -150,6 +152,18 @@ export default async function TripPage({ params }: { params: Promise<{ token: st
             <p className="mt-1">{t.host.name}</p>
             {t.host.phone && <p><a className="hover:underline" href={`tel:${t.host.phone.replace(/\D/g, "")}`}>{t.host.phone}</a></p>}
             {t.host.email && <p><a className="break-all hover:underline" href={`mailto:${t.host.email}`}>{t.host.email}</a></p>}
+          </section>
+          <section className="stay-card p-5 text-sm" aria-labelledby="acct-h">
+            <h2 id="acct-h" className="font-semibold">Your account</h2>
+            {t.accountId && me?.accountId === t.accountId ? (
+              <p className="mt-1">Saved to your account. <Link className="sr-link" href="/stay/account">See all your trips</Link></p>
+            ) : t.accountId ? (
+              <p className="mt-1">This trip is saved to an account. <Link className="sr-link" href="/stay/account">Sign in</Link> to see all your trips.</p>
+            ) : me ? (
+              <div className="mt-2 grid gap-2"><p>Signed in as {me.email}.</p><SaveTripButton tripToken={token} /></div>
+            ) : (
+              <div className="mt-2 grid gap-3"><p className="text-[var(--stay-muted)]">Optional: keep your trips together behind a password. This link keeps working either way.</p><AccountForm tripToken={token} defaultEmail={t.guest.email} /></div>
+            )}
           </section>
           <p className="text-xs text-[var(--stay-muted)]">Keep this link private: anyone with it can see this trip and message the host.</p>
         </aside>

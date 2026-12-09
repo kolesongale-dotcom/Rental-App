@@ -56,7 +56,7 @@ export default async function ReservationPage({ params }: { params: Promise<{ id
             <span>{formatRange(r.checkIn, r.checkOut)}</span>
           </>
         }
-        actions={<ReservationActions id={r.id} ops={r.ops} />}
+        actions={<ReservationActions id={r.id} ops={r.ops} totalCents={r.totalCents} priceToConfirm={r.priceToConfirm} />}
       />
       <PageBody>
         {r.status === "pending" && <Callout tone="warning" title="Request to book">The nights are held until you accept or decline. The guest is emailed either way.</Callout>}

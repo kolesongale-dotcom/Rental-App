@@ -150,7 +150,7 @@ export async function createReservationAction(input: unknown) {
 }
 
 const opMessages = { approve: "Request accepted. The guest was emailed.", decline: "Request declined. The guest was emailed.", check_in: "Checked in.", check_out: "Checked out.", no_show: "Marked as a no-show. The nights are open again.", cancel: "Reservation cancelled. The nights are open again." } as const;
-export async function reservationOpAction(reservationId: string, input: { op: keyof typeof opMessages; reason?: string; notifyGuest?: boolean }) {
+export async function reservationOpAction(reservationId: string, input: { op: keyof typeof opMessages; reason?: string; notifyGuest?: boolean; total?: string }) {
   const op = z.enum(["approve", "decline", "check_in", "check_out", "no_show", "cancel"]).parse(input?.op);
   return run(opMessages[op], ({ ctx, ip }) => changeReservation(ctx, id.parse(reservationId), plain.parse(input) as never, ip));
 }

@@ -7,6 +7,7 @@ import { getCheckout } from "@/server/stay/site";
 import { PriceLines } from "@/components/st/price-lines";
 import { RulesList } from "@/components/stay/rules";
 import { CheckoutForm } from "@/components/stay/guest-forms";
+import { getGuestAccount } from "@/lib/auth/guest-session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Checkout", referrer: "no-referrer", robots: { index: false, follow: false } };
@@ -28,6 +29,7 @@ function Gone({ title, body, href, cta }: { title: string; body: string; href: s
 export default async function CheckoutPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const c = await getCheckout(token);
+  const account = await getGuestAccount();
   if (!c) return <Gone title="This checkout link isn't valid" body="Start again from the place you want to book." href="/stay" cta="See places" />;
   if (c.state === "used") return <Gone title="Already booked" body="This quote was used to book. Your confirmation email has the trip link; you can also have it sent again." href="/stay/trips" cta="Find my trip" />;
   if (c.state === "expired") return <Gone title="This price has expired" body="Prices are held for 30 minutes. Pick your dates again to get a fresh one." href={`/stay/${c.listing.slug}`} cta="Back to the listing" />;
@@ -35,12 +37,12 @@ export default async function CheckoutPage({ params }: { params: Promise<{ token
   return (
     <div className="stay-shell">
       <Link href={`/stay/${l.slug}`} className="mt-6 inline-flex items-center gap-1.5 text-sm text-[var(--stay-muted)] hover:text-[var(--stay-ink)]"><ArrowLeft className="size-4" aria-hidden />Change dates</Link>
-      <h1 className="stay-display stay-h2 mt-4">{l.instant ? "Confirm and book" : "Request to book"}</h1>
+      <h1 className="stay-display stay-h2 mt-4">Request these dates</h1>
       <p className="mt-2 text-[var(--stay-ink-2)]">This price is held until {clock(c.expiresAt)}.</p>
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <section className="stay-card min-w-0 p-5 sm:p-6" aria-labelledby="who">
           <h2 id="who" className="text-lg font-semibold">Your details</h2>
-          <div className="mt-4"><CheckoutForm token={token} instant={l.instant} /></div>
+          <div className="mt-4"><CheckoutForm token={token} signedInAs={account?.email ?? null} /></div>
         </section>
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
           <section className="stay-card p-5" aria-labelledby="trip">
@@ -51,8 +53,9 @@ export default async function CheckoutPage({ params }: { params: Promise<{ token
               <div className="flex justify-between gap-3"><dt className="text-[var(--stay-muted)]">Check-in / out</dt><dd className="text-right">{timeText(l.checkInTime)} · {timeText(l.checkOutTime)}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-[var(--stay-muted)]">Guests</dt><dd className="text-right">{guestsText(c.adults, c.children, c.pets)}</dd></div>
             </dl>
-            <PriceLines quote={c.price} className="mt-4 border-[var(--stay-line)] bg-[var(--stay-surface)]" />
-            <p className="mt-3 text-xs text-[var(--stay-muted)]">Payment is due within {l.paymentDueHours} hours of {l.instant ? "booking" : "the host accepting"}, by the payment link you&apos;ll get.{l.releaseUnpaidDays ? ` If nothing is paid within ${l.releaseUnpaidDays} ${l.releaseUnpaidDays === 1 ? "day" : "days"} after that, the booking is cancelled and the dates are released.` : ""}</p>
+            {!c.price.priceToConfirm && <PriceLines quote={c.price} className="mt-4 border-[var(--stay-line)] bg-[var(--stay-surface)]" />}
+            {c.price.priceToConfirm ? <p className="mt-3 text-sm font-semibold">Price to be confirmed. We&apos;ll tell you the total when we reply.</p> : c.price.approx ? <p className="mt-3 text-xs text-[var(--stay-muted)]">Approximate: part of a set price period. We&apos;ll confirm the total when we reply.</p> : null}
+            <p className="mt-3 text-xs text-[var(--stay-muted)]">Your dates are held while we look at your request. We&apos;ll reply within 72 hours. No payment now: once we accept, we arrange payment with you.</p>
           </section>
           {(c.policy || l.houseRules.length > 0) && (
             <section className="stay-card p-5 text-sm" aria-labelledby="terms">

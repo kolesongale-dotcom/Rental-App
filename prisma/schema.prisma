@@ -67,6 +67,7 @@ model Company {
   cancellationPolicies CancellationPolicy[]
   calendarBlocks       CalendarBlock[]
   guests               Guest[]
+  guestAccounts        GuestAccount[]
   quotes               Quote[]
   stayAgreements       StayAgreement[]
   securityDeposits     SecurityDeposit[]
@@ -90,6 +91,8 @@ enum UserStatus {
 /// Staff notices (D-076, D-084). Every one shows in the app; emailNotices says which are also emailed.
 enum StaffNotice {
   new_booking
+  /// A booking request still unanswered after 72 hours (D-085).
+  request_waiting
   guest_message
   tenant_payment
   repair_request
@@ -1404,6 +1407,37 @@ model CalendarBlock {
 // ───────────────────────── Short-term: guests, quotes, reservations (Phase 3, slice 2) ─────────────────────────
 
 /// A person who books a stay. One row per email per company (matched on booking).
+/// Optional booking-site account (D-085): a password-protected list of the trips saved to it.
+model GuestAccount {
+  id           String         @id @default(cuid())
+  companyId    String
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  email        String
+  passwordHash String
+  lastLoginAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  sessions     GuestSession[]
+  reservations Reservation[]
+
+  @@unique([companyId, email])
+}
+
+model GuestSession {
+  id         String       @id @default(cuid())
+  tokenHash  String       @unique
+  accountId  String
+  account    GuestAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  lastSeenAt DateTime     @default(now())
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime     @default(now())
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
 model Guest {
   id        String    @id @default(cuid())
   companyId String
@@ -1513,6 +1547,8 @@ model Reservation {
   discountCents        Int               @default(0)
   feeCents             Int
   taxCents             Int
+  /// Set by staff when accepting a request (D-085): total = lodging + fees + taxes + adjustment.
+  adjustmentCents      Int               @default(0)
   totalCents           Int
   depositCents         Int               @default(0)
   paidCents            Int               @default(0)
@@ -1535,6 +1571,11 @@ model Reservation {
   checkedInAt          DateTime?
   checkedOutAt         DateTime?
   reminderSentAt       DateTime?
+  /// When staff were reminded about this request being unanswered for 72 hours.
+  requestRemindedAt    DateTime?
+  /// The guest account this trip was saved to (optional, D-085).
+  guestAccountId       String?
+  guestAccount         GuestAccount?     @relation(fields: [guestAccountId], references: [id], onDelete: SetNull)
   createdById          String?
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
@@ -1558,6 +1599,8 @@ enum ReservationLineKind {
   discount
   fee
   tax
+  /// Price set or changed by staff when accepting a request (D-085).
+  adjustment
 }
 
 model ReservationLine {

@@ -40,24 +40,11 @@ test("booking page edit → season → block nights → overlap refused → rele
   await page.reload();
   await expect(page.getByLabel("Headline")).toHaveValue(subtitle);
 
-  // Rate plan: add a season, then remove it.
+  // Prices (D-085): Short-Term → Prices lists the units; each opens its Prices tab.
   await page.goto("/st/rates");
-  await page.getByRole("link", { name: /Standard/ }).first().click();
-  await expect(page.getByRole("heading", { name: "Standard", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Add season" }).click();
-  const dlg = page.getByRole("dialog");
-  const name = `Test season ${Date.now() % 100000}`;
-  await dlg.getByLabel("Name").fill(name);
-  await dlg.getByLabel("First night").fill("2028-12-20");
-  await dlg.getByLabel("Last night").fill("2028-12-31");
-  await dlg.getByLabel("Nightly price").fill("410");
-  await dlg.getByRole("button", { name: "Add Season" }).click();
-  await expect(page.getByText("Season added.")).toBeVisible();
-  await expect(page.getByText(name)).toBeVisible();
-  await page.getByRole("button", { name: `Edit ${name}` }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("Season removed.")).toBeVisible();
-  await expect(page.getByText(name)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Prices", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Cabin", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/units\/[^/]+\/prices$/);
 
   // Calendar: block two nights far ahead, try the same nights again, then release.
   await page.goto("/st/calendar");

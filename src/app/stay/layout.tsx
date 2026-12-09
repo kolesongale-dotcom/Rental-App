@@ -30,7 +30,7 @@ export default async function StayLayout({ children }: { children: ReactNode }) 
           <nav aria-label="Site" className="flex flex-wrap gap-1">
             <Link href="/stay" className="sr-nav-button">Home</Link>
             <Link href="/stay#units" className="sr-nav-button">Rentals</Link>
-            <Link href="/stay/trips" className="sr-nav-button">My trip</Link>
+            <Link href="/stay/account" className="sr-nav-button">My trips</Link>
           </nav>
         </div>
       </header>

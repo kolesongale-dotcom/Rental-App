@@ -20,6 +20,7 @@ import { holdNights } from "./calendar";
 import { onStayClosed, onStayConfirmed, sweepStayOps } from "./stay-ops";
 import { optText, wholeNumber } from "./common";
 import { notifyCancelled } from "./stay-notices";
+import { notifyStaff } from "../notify-staff";
 
 /**
  * Quotes and reservations, shared by staff bookings and the guest site. Adapted from
@@ -328,7 +329,11 @@ export const checkoutInput = guestInput.extend({
   acceptTerms: z.literal(true, { message: "Please accept the house rules and cancellation policy." }),
 });
 
-/** Guest checkout: turn a live quote into a reservation (instant → confirmed, request → pending). */
+/**
+ * Guest checkout: turn a live quote into a reservation. Since D-085 every booking page is in
+ * request mode (pending until staff accept); "instant" remains only for listings set that way
+ * before, and the migration moved all of those to request mode.
+ */
 export async function reserveFromQuote(token: string, input: z.input<typeof checkoutInput>, ip?: string): Promise<BookingResult> {
   const d = checkoutInput.parse(input);
   const tokenHash = hashToken(token);
@@ -424,7 +429,7 @@ export async function sendBookingEmail(reservationId: string) {
   const due = dueText(r.paymentDueAt);
   const lines = confirmed
     ? [`Your stay at ${r.listing.title} is booked. Thank you!`, `Please pay ${formatCents(r.totalCents)}${due ? ` by ${due}` : ""}.${r.paymentLinkUrl ? " Use the button below." : " We'll be in touch about how to pay."}`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."]
-    : [`We got your request to stay at ${r.listing.title}. The host will reply soon; you'll get an email either way.`, "You don't need to pay anything until your request is accepted."];
+    : [`We got your request to stay at ${r.listing.title}. Your dates are held, and we'll reply within 72 hours.`, "You don't need to pay anything now. Once we accept, we'll arrange payment with you."];
   return sendMail(
     stayEmail({
       template: confirmed ? "stay_confirmed" : "stay_requested",
@@ -446,7 +451,7 @@ export async function sendStatusEmail(reservationId: string, kind: "approved" | 
   const due = dueText(r.paymentDueAt);
   const owed = formatCents(r.totalCents - r.paidCents);
   const copy = {
-    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted.`, `Please pay ${owed}${due ? ` by ${due}` : ""}.`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."], pay: true },
+    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted. The total is ${formatCents(r.totalCents)}.`, r.paymentLinkUrl ? `Please pay ${owed}${due ? ` by ${due}` : ""}.` : `We'll be in touch about how to pay${due ? ` (by ${due})` : ""}.`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."], pay: true },
     declined: { subject: `Request not accepted: ${r.listing.title}`, lines: [`Sorry, the host couldn't accept your request for these dates. You haven't been charged.`], pay: false },
     cancelled: { subject: `Cancelled: ${r.listing.title}`, lines: [`Your reservation ${r.confirmationCode} was cancelled.${r.cancelReason ? ` Reason: ${r.cancelReason}` : ""}`, "If you paid anything, the host will contact you about a refund under the cancellation policy."], pay: false },
     payment_reminder: { subject: `Payment reminder: ${r.listing.title}`, lines: [`We haven't recorded your payment yet. ${owed} is still due${due ? ` (it was due ${due})` : ""}.`, ...(r.paidCents === 0 ? releaseLine(r.releaseUnpaidAt) : []), "If you've already paid, thank you, and please ignore this message."], pay: true },
@@ -484,7 +489,35 @@ export async function runStayJobs(now = new Date()) {
     if (claimed.count !== 1) continue;
     if (await sendStatusEmail(r.id, "payment_reminder").catch(() => false)) reminders++;
   }
-  return { quotesExpired: expired.count, paymentReminders: reminders, holdsReleased: await releaseUnpaidStays(now), ...(await sweepStayOps()) };
+  return { quotesExpired: expired.count, paymentReminders: reminders, requestReminders: await remindWaitingRequests(now), holdsReleased: await releaseUnpaidStays(now), ...(await sweepStayOps()) };
+}
+
+export const REQUEST_REMIND_HOURS = 72;
+
+/** D-085: a request still unanswered after 72 hours keeps its dates held, and staff get one reminder. */
+export async function remindWaitingRequests(now = new Date()) {
+  const due = await db.reservation.findMany({
+    where: { status: "pending", requestRemindedAt: null, createdAt: { lte: new Date(now.getTime() - REQUEST_REMIND_HOURS * 3_600_000) } },
+    select: { id: true, companyId: true, propertyId: true, confirmationCode: true, checkIn: true, checkOut: true, listing: { select: { title: true } }, guest: { select: { firstName: true, lastName: true } } },
+    take: 200,
+  });
+  let sent = 0;
+  for (const r of due) {
+    const claimed = await db.reservation.updateMany({ where: { id: r.id, requestRemindedAt: null }, data: { requestRemindedAt: now } });
+    if (claimed.count !== 1) continue;
+    await notifyStaff({
+      companyId: r.companyId,
+      propertyId: r.propertyId,
+      kind: "request_waiting",
+      subject: `Request waiting 3 days: ${r.listing.title}`,
+      lines: [`${r.guest.firstName} ${r.guest.lastName} asked for ${formatRange(fromDb(r.checkIn), fromDb(r.checkOut))} (${r.confirmationCode}) and hasn't had an answer yet.`, "The dates stay held until you accept or decline. The guest was told you'd reply within 72 hours."],
+      path: `/st/reservations/${r.id}`,
+      action: "Answer the request",
+      dedupeKey: `request-waiting:${r.id}`,
+    });
+    sent++;
+  }
+  return sent;
 }
 
 

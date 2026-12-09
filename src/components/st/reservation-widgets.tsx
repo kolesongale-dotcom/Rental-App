@@ -144,7 +144,7 @@ export function NewReservationForm({ listings, today, initialListing }: { listin
 
 const OP_ICONS = { approve: CircleCheck, decline: XCircle, check_in: LogIn, check_out: LogOut, no_show: UserX, cancel: Ban } as const;
 const OP_COPY: Record<ReservationOp, { title: string; body: string; reason?: "required" | "optional"; destructive?: boolean }> = {
-  approve: { title: "Accept this request?", body: "The stay is confirmed and the guest is emailed the payment link and due time." },
+  approve: { title: "Accept this request?", body: "The stay is confirmed and the guest is emailed. Arrange payment with them directly." },
   decline: { title: "Decline this request?", body: "The nights open again and the guest is emailed.", reason: "optional", destructive: true },
   check_in: { title: "Check the guest in?", body: "Marks the stay as started." },
   check_out: { title: "Check the guest out?", body: "Marks the stay as finished." },
@@ -152,8 +152,9 @@ const OP_COPY: Record<ReservationOp, { title: string; body: string; reason?: "re
   cancel: { title: "Cancel this reservation?", body: "The nights open again. Payments stay recorded; refund the guest under your policy outside the app.", reason: "required", destructive: true },
 };
 
-export function ReservationActions({ id, ops }: { id: string; ops: ReservationOp[] }) {
+export function ReservationActions({ id, ops, totalCents = 0, priceToConfirm = false }: { id: string; ops: ReservationOp[]; totalCents?: number; priceToConfirm?: boolean }) {
   const [op, setOp] = useState<ReservationOp | null>(null);
+  const [total, setTotal] = useState(priceToConfirm ? "" : (totalCents / 100).toFixed(2));
   const [reason, setReason] = useState("");
   const [notify, setNotify] = useState(true);
   const { submit, pending, errors, setErrors } = useSubmit(() => setOp(null));
@@ -164,13 +165,18 @@ export function ReservationActions({ id, ops }: { id: string; ops: ReservationOp
       {ops.map((o, i) => {
         const Icon = OP_ICONS[o];
         return (
-          <Button key={o} size="sm" variant={i === 0 && !OP_COPY[o].destructive ? "default" : OP_COPY[o].destructive ? "ghost" : "outline"} onClick={() => { setReason(""); setErrors({}); setOp(o); }}>
+          <Button key={o} size="sm" variant={i === 0 && !OP_COPY[o].destructive ? "default" : OP_COPY[o].destructive ? "ghost" : "outline"} onClick={() => { setReason(""); setTotal(priceToConfirm ? "" : (totalCents / 100).toFixed(2)); setErrors({}); setOp(o); }}>
             <Icon aria-hidden /> {OP_LABELS[o]}
           </Button>
         );
       })}
       {op && c && (
-        <FormDialog open onClose={() => setOp(null)} title={c.title} description={c.body} submitLabel={OP_LABELS[op]} pending={pending} formError={errors.form} onSubmit={() => submit(() => reservationOpAction(id, { op, reason, notifyGuest: notify }))}>
+        <FormDialog open onClose={() => setOp(null)} title={c.title} description={c.body} submitLabel={OP_LABELS[op]} pending={pending} formError={errors.form} onSubmit={() => submit(() => reservationOpAction(id, { op, reason, notifyGuest: notify, ...(op === "approve" ? { total } : {}) }))}>
+          {op === "approve" && (
+            <StField id="total" label="Total for the stay" hint={priceToConfirm ? "The guest asked for dates without a set price. Enter what you're charging, fees and taxes included." : "Change it if you agreed a different price. The difference shows as a line on the booking."} error={errors.total}>
+              <DollarInput id="total" value={total} onChange={(e) => setTotal(e.target.value)} invalid={!!errors.total} />
+            </StField>
+          )}
           {c.reason && (
             <StField id="reason" label={op === "cancel" ? "Reason (the guest sees this)" : "Reason"} optional={c.reason === "optional"} error={errors.reason}>
               <TextInput id="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} invalid={!!errors.reason} />

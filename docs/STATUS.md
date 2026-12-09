@@ -1,6 +1,23 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), steps 1–4 of 6 done. Multiple roles per user is deferred.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), steps 1–5 of 6 done. Step 6 (a Payments page for tenants and guests) is still to come. Multiple roles per user is deferred.
+
+### Booking redesign, step 5: requests only (2026-12-08)
+- Guests only send requests, which hold the dates ("We'll reply within 72 hours"). Migration `20261208200100_requests_only` moved every page to request mode. Checkout, the trip page and the emails no longer promise a payment link: once accepted, payment is arranged with the guest.
+- **Accept Request** has a "Total for the stay" box:
+  - required when the price was "to be confirmed"
+  - pre-filled with the quoted total otherwise
+  - a changed total is added as one "adjustment" money line (lines stay append-only)
+  - the database lets the total change only while the stay is still a request (migration `20261208200000_booking_requests`)
+- A request with no answer after 72 hours keeps holding its dates, and staff get one "Booking requests waiting 72 hours" notice. It's a new notice type in each person's notice settings.
+- **Optional guest accounts** ("My trips" at `/stay/account`):
+  - a guest can set a password at checkout, or sign in or make an account from a trip page
+  - an account only holds trips saved to it by someone holding that trip (its checkout or its trip link). Email alone never joins a trip to an account, because emails aren't verified while no email service is connected.
+  - trip links keep working without an account
+  - there's no "forgot password" email yet
+- The browser tests in `tests/e2e/` (guest, stay-ops, stays) were updated for the new flow but haven't been run.
+- Checked: `tests/integration/booking-requests.test.ts` (8) and the full suite.
+- Not seen in a browser: checkout, the trip page account box and /stay/account. The dev server's worker process crashed on Windows (error 0xC0000142, likely low on resources) and wasn't restarted.
 
 ### Booking redesign, steps 3–4: guest home and unit page (2026-12-08)
 - The guest site (`/stay`) now looks like the owner's Shore Rentals listing page, as asked:

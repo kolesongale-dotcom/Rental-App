@@ -30,19 +30,31 @@ test("guest signs the agreement; staff take the deposit and finish the clean", a
   const guest = await guestCtx.newPage();
   await guest.goto("/stay/ridge-road-cabin");
   await guest.waitForLoadState("networkidle"); // filling before hydration loses the dates
-  await guest.getByLabel("Check-in").fill(checkIn);
-  await guest.getByLabel("Check-out").fill(checkOut);
-  await expect(guest.getByLabel("Check-in")).toHaveValue(checkIn);
-  await guest.getByRole("button", { name: "See the full price" }).click();
+  await guest.getByLabel("Check in", { exact: true }).fill(checkIn);
+  await guest.getByLabel("Check out", { exact: true }).fill(checkOut);
+  await expect(guest.getByText("Dates Available")).toBeVisible({ timeout: 20_000 });
+  await guest.getByRole("button", { name: "Request dates" }).click();
   await expect(guest).toHaveURL(/\/stay\/checkout\//, { timeout: 20_000 });
   await guest.getByLabel("First name").fill("Casey");
   await guest.getByLabel("Last name").fill(`Test ${run}`);
-  await guest.getByLabel("Email").fill(`casey.${run}@example.com`);
+  await guest.getByLabel("Email", { exact: true }).fill(`casey.${run}@example.com`);
   await guest.getByLabel(/I agree to the house rules/).check();
-  await guest.getByRole("button", { name: "Book now" }).click();
+  await guest.getByRole("button", { name: "Send request" }).click();
   await expect(guest).toHaveURL(/\/stay\/trips\/[\w-]+$/, { timeout: 20_000 });
   const tripUrl = guest.url();
   await expect(guest.getByText("$250.00").first()).toBeVisible(); // the deposit line
+
+  // ── Staff accept the request (D-085); that creates the agreement, deposit and clean.
+  const staffCtx = await browser.newContext();
+  const staff = await staffCtx.newPage();
+  await logIn(staff, "owner@example.com");
+  await staff.goto(`/st/reservations?q=${encodeURIComponent(run)}`);
+  await staff.getByRole("link", { name: new RegExp(name) }).first().click();
+  await expect(staff.getByRole("heading", { name, level: 1 })).toBeVisible({ timeout: 20_000 });
+  await staff.getByRole("button", { name: "Accept Request" }).click();
+  await staff.getByRole("dialog").getByRole("button", { name: "Accept Request" }).click();
+  await expect(staff.getByRole("dialog")).toHaveCount(0);
+  await guest.goto(tripUrl);
 
   await guest.getByRole("link", { name: "Read and sign" }).click();
   await expect(guest).toHaveURL(/\/agreement$/, { timeout: 20_000 });
@@ -58,11 +70,7 @@ test("guest signs the agreement; staff take the deposit and finish the clean", a
   await expect(guest.getByRole("link", { name: "Read the agreement" })).toBeVisible();
 
   // ── Staff: the stay shows the signature, the deposit and the clean.
-  const staffCtx = await browser.newContext();
-  const staff = await staffCtx.newPage();
-  await logIn(staff, "owner@example.com");
-  await staff.goto(`/st/reservations?q=${encodeURIComponent(run)}`);
-  await staff.getByRole("link", { name: new RegExp(name) }).first().click();
+  await staff.reload();
   await expect(staff.getByRole("heading", { name, level: 1 })).toBeVisible({ timeout: 20_000 });
   await expect(staff.getByText(`by ${name}`)).toBeVisible();
 
@@ -73,7 +81,7 @@ test("guest signs the agreement; staff take the deposit and finish the clean", a
   await expect(dialog).toHaveCount(0);
   await expect(staff.getByText(`#T-${run}`)).toBeVisible();
 
-  await staff.getByRole("link", { name: /Turnover clean: Ridge Road Cabin/ }).click();
+  await staff.getByRole("link", { name: /Turnover clean: / }).click();
   await expect(staff.getByRole("heading", { name: /Turnover clean/, level: 1 })).toBeVisible({ timeout: 20_000 });
   const first = staff.getByRole("checkbox").first();
   await first.check();

@@ -492,3 +492,8 @@ The listing form and rate plans confused the owner. The guest site should look l
 - The guest site's colors and type follow the owner's Shore Rentals page. This is an owner-requested exception to D-026, the neutral Openfront look. No Shore Rentals name, logo or image files are used, and the icons are lucide.
 - The rental's full street address and map are public on its page, as on the Shore Rentals page. (Trip pages used to show the address only after confirmation.)
 - Map pins come from OpenStreetMap: Nominatim for the lookup, which is cached on Property with the address it was found for, and its tiles for the map. Only the street address is sent.
+
+### D-085 notes (step 5)
+- **Guests only send requests.** The old "instant" mode remains in code only for listings still set that way, and the migration moved them all to request mode.
+- **Price on accept.** It's stored as `Reservation.adjustmentCents` plus one "adjustment" line, so total = lodging + fees + taxes + adjustment. The database guard allows it only while the stay is pending.
+- **Guest accounts** use their own tables (`GuestAccount`, `GuestSession`) and their own cookie (`rp_guest`, path /stay). Trips are joined to an account by holding the trip, never by matching email, because email addresses aren't verified. No password reset until email is connected; trip links are the fallback.

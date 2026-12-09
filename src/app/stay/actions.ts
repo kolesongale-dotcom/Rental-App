@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requestMeta } from "@/lib/request";
 import { toFormState } from "@/server/action-result";
-import { findTrip, previewStay, requestQuote, reserve, sendGuestMessage } from "@/server/stay/site";
+import { findTrip, previewStay, requestQuote, reserve, sendGuestMessage, tripReservationId } from "@/server/stay/site";
+import { guestAccess, guestSignOut, saveTripToAccount } from "@/server/stay/accounts";
+import { getGuestAccount } from "@/lib/auth/guest-session";
 import { signAgreement } from "@/server/st/stay-ops";
 import type { FormState } from "@/server/validation";
 
@@ -40,12 +42,56 @@ export async function previewStayAction(listingSlug: string, input: unknown): Pr
 
 export async function reserveAction(quoteToken: string, input: unknown): Promise<FormState> {
   try {
-    const { ip } = await requestMeta();
-    const r = await reserve(token.parse(quoteToken), plain.parse(input) as never, ip);
-    return { ok: true, message: r.status === "confirmed" ? "You're booked." : "Request sent.", values: { path: new URL(r.tripUrl).pathname } };
+    const meta = await requestMeta();
+    const raw = plain.parse(input);
+    const r = await reserve(token.parse(quoteToken), raw as never, meta.ip);
+    const path = new URL(r.tripUrl).pathname;
+    // Optional account (D-085): the request is made either way; saving it to an account is extra.
+    let note = "";
+    try {
+      const me = await getGuestAccount();
+      if (me) await saveTripToAccount(r.id, me.accountId);
+      else if (typeof raw.password === "string" && raw.password) await saveTripToAccount(r.id, await guestAccess({ email: String(raw.email ?? ""), password: raw.password, mode: "create" }, meta));
+    } catch (e) {
+      note = ` It wasn't saved to an account: ${toFormState(e).errors?.password ?? toFormState(e).errors?.form ?? "please try again from your trip page"}`;
+    }
+    return { ok: true, message: `Request sent.${note}`, values: { path } };
   } catch (e) {
     return toFormState(e);
   }
+}
+
+export async function guestAccessAction(input: unknown, tripLinkToken?: string): Promise<FormState> {
+  try {
+    const meta = await requestMeta();
+    const accountId = await guestAccess(plain.parse(input) as never, meta);
+    if (tripLinkToken) {
+      const id = await tripReservationId(token.parse(tripLinkToken));
+      if (id) await saveTripToAccount(id, accountId);
+      revalidatePath(`/stay/trips/${tripLinkToken}`);
+    }
+    return { ok: true, message: tripLinkToken ? "Saved to your account." : "Signed in." };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+export async function saveTripAction(tripLinkToken: string): Promise<FormState> {
+  try {
+    const me = await getGuestAccount();
+    if (!me) return { ok: false, errors: { form: "Sign in first." } };
+    const id = await tripReservationId(token.parse(tripLinkToken));
+    if (!id) return { ok: false, errors: { form: "This trip link isn't valid." } };
+    await saveTripToAccount(id, me.accountId);
+    return { ok: true, message: "Saved to your account." };
+  } catch (e) {
+    return toFormState(e);
+  }
+}
+
+export async function guestSignOutAction(): Promise<FormState> {
+  await guestSignOut();
+  return { ok: true, message: "Signed out." };
 }
 
 export async function guestMessageAction(tripToken: string, input: unknown): Promise<FormState> {

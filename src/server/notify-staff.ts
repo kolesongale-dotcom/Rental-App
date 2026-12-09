@@ -17,6 +17,7 @@ type NoticeInfo = { title: string; hint: string; /** any one of these */ permiss
 
 export const STAFF_NOTICES: Record<StaffNotice, NoticeInfo> = {
   new_booking: { title: "New bookings and booking requests", hint: "From the guest website: dates, place and guest.", permissions: ["reservations.manage"] },
+  request_waiting: { title: "Booking requests waiting 72 hours", hint: "When a guest's request still has no answer. The dates stay held until you accept or decline.", permissions: ["reservations.manage"] },
   booking_cancelled: { title: "Cancelled stays", hint: "Including stays released automatically because they weren't paid.", permissions: ["reservations.view"] },
   hold_releasing: { title: "Unpaid stays about to be released", hint: "A day ahead, so there's time to keep the hold.", permissions: ["st.payments.manage"] },
   guest_message: { title: "Guest messages", hint: "At most one per conversation every 30 minutes.", permissions: ["messages.view"] },
