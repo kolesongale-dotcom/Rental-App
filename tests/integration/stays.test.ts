@@ -7,8 +7,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { addDays, todayIn } from "@/lib/dates";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
-import { checkPrice, createListing, deleteFee, getListing, listingTable, saveFee, saveTax, setListingStatus, updateListing, type ListingInput } from "@/server/st/listings";
-import { createRatePlan, getRatePlan, ratePlanTable, savePolicy, saveSeason, setRatePlanStatus } from "@/server/st/rates";
+import { bookingSiteUnits, checkPrice, createListing, deleteFee, getBookingPage, saveFee, saveTax, setListingStatus, updateListing, type ListingInput } from "@/server/st/listings";
+import { savePolicy } from "@/server/st/rates";
 import { calendarMonth, createBlock, holdNights, NightsTakenError, releaseBlock } from "@/server/st/calendar";
 import { buildWorld, signIn } from "../support/fixtures";
 
@@ -70,62 +70,41 @@ describe("listings", () => {
     await expect(updateListing(owner, listingA, listing(unitA2, { checkInTime: "4pm" }))).rejects.toThrow();
   });
 
-  it("readiness shows gaps; publishing needs a nightly rate", async () => {
-    const b = await getListing(owner, listingB);
-    expect(b.readiness.filter((r) => !r.ready).map((r) => r.id)).toEqual(["policy"]);
+  it("a listing can be published without a price (dates show 'to be confirmed', D-085)", async () => {
     await updateListing(owner, listingB, listing(w.unitB.id, { baseNightly: "0" }));
-    await expect(setListingStatus(owner, listingB, { op: "publish" })).rejects.toThrow(/nightly rate/);
-    await updateListing(owner, listingB, listing(w.unitB.id, { baseNightly: "220", cancellationPolicyId: policy }));
     await setListingStatus(owner, listingB, { op: "publish" });
-    expect((await getListing(owner, listingB)).status).toBe("published");
+    expect((await db.listing.findUniqueOrThrow({ where: { id: listingB } })).status).toBe("published");
+    const q = await checkPrice(owner, listingB, { checkIn: day(29), checkOut: day(31), guests: 2 });
+    expect(q.priceToConfirm).toBe(true);
+    await updateListing(owner, listingB, listing(w.unitB.id, { baseNightly: "220", cancellationPolicyId: policy }));
   });
 
   it("manager A sees and changes only Property A's listing", async () => {
-    const t = await listingTable(managerA, {});
-    expect(t.page.rows.map((r) => r.id)).toEqual([listingA]);
-    await expect(getListing(managerA, listingB)).rejects.toBeInstanceOf(NotFoundError);
+    expect((await bookingSiteUnits(managerA)).map((r) => r.id)).toEqual([unitA2]);
+    await expect(getBookingPage(managerA, w.unitB.id)).rejects.toBeInstanceOf(NotFoundError);
     await expect(updateListing(managerA, listingB, listing(w.unitB.id))).rejects.toBeInstanceOf(NotFoundError);
     await expect(setListingStatus(managerA, listingB, { op: "pause" })).rejects.toBeInstanceOf(NotFoundError);
     await expect(createListing(staff, listing(unitA2))).rejects.toThrow(); // staff: no unit in scope, no manage permission
   });
 });
 
-describe("rates and price checks", () => {
-  it("a rate plan replaces the listing's base rate; seasons and fees price the stay", async () => {
-    const plan = await createRatePlan(owner, { listingId: listingA, name: "Standard", baseNightly: "180", minStay: "", maxStay: "", weeklyDiscount: "10", monthlyDiscount: "", isDefault: false });
-    expect((await db.ratePlan.findUniqueOrThrow({ where: { id: plan.id } })).isDefault).toBe(true); // first plan is the default
-    expect((await getListing(owner, listingA)).nightlyCents).toBe(18000);
-    await saveSeason(owner, plan.id, null, { name: "Holiday", startDate: day(30), endDate: day(32), kind: "price", nightly: "300", adjustment: "", minStay: "", priority: 5, isActive: true });
+describe("fees and price checks", () => {
+  it("fees and taxes price the stay on top of the nightly price", async () => {
     await saveFee(owner, listingA, null, { name: "Cleaning", feeType: "cleaning", calc: "fixed", amount: "95", percent: "", taxable: false, required: true, isActive: true });
     await saveTax(owner, listingA, null, { name: "PA hotel tax", jurisdiction: "Pennsylvania", registrationNo: "", rate: "6", inclusive: false, isActive: true });
     const q = await checkPrice(owner, listingA, { checkIn: day(29), checkOut: day(33), guests: 2 });
-    expect(q.nights.map((n) => n.cents)).toEqual([18000, 30000, 30000, 18000]);
+    expect(q.nights.map((n) => n.cents)).toEqual([15000, 15000, 15000, 15000]);
     expect(q.feeCents).toBe(9500);
-    expect(q.taxCents).toBe(Math.round(96000 * 0.06));
-    expect(q.totalCents).toBe(96000 + 9500 + 5760);
-    await expect(checkPrice(owner, listingA, { checkIn: day(29), checkOut: day(30), guests: 2 })).rejects.toThrow(/shortest stay/);
+    expect(q.taxCents).toBe(Math.round(60000 * 0.06));
+    expect(q.totalCents).toBe(60000 + 9500 + 3600);
     await expect(checkPrice(owner, listingA, { checkIn: day(29), checkOut: day(31), guests: 9 })).rejects.toThrow(/sleeps up to 4/);
   });
 
-  it("the database refuses a season with both a price and a percentage, and only one default plan", async () => {
-    const plan = await db.ratePlan.findFirstOrThrow({ where: { listingId: listingA } });
-    await expect(db.seasonalRate.create({ data: { ratePlanId: plan.id, name: "Bad", startDate: new Date("2027-01-01"), endDate: new Date("2027-01-05"), nightlyCents: 100, adjustmentBps: 100 } })).rejects.toThrow();
-    await expect(db.ratePlan.create({ data: { listingId: listingA, name: "Second default", baseNightlyCents: 100, isDefault: true } })).rejects.toThrow();
-    const p2 = await createRatePlan(owner, { listingId: listingA, name: "Winter", baseNightly: "120", isDefault: true });
-    expect((await db.ratePlan.findMany({ where: { listingId: listingA, isDefault: true } })).map((p) => p.id)).toEqual([p2.id]);
-    await setRatePlanStatus(owner, plan.id, { op: "make_default" });
-    expect((await getListing(owner, listingA)).nightlyCents).toBe(18000);
-  });
-
-  it("fees can be removed; plans and seasons stay inside the manager's properties", async () => {
+  it("fees can be removed, only inside the manager's properties", async () => {
     const fee = await db.fee.findFirstOrThrow({ where: { listingId: listingA } });
     await deleteFee(managerA, listingA, fee.id);
     expect(await db.fee.count({ where: { listingId: listingA } })).toBe(0);
-    const bPlan = await createRatePlan(owner, { listingId: listingB, name: "B plan", baseNightly: "250" });
-    await expect(getRatePlan(managerA, bPlan.id)).rejects.toBeInstanceOf(NotFoundError);
-    await expect(saveSeason(managerA, bPlan.id, null, { name: "x", startDate: day(1), endDate: day(2), kind: "price", nightly: "1", isActive: true })).rejects.toBeInstanceOf(NotFoundError);
-    await expect(createRatePlan(managerA, { listingId: listingB, name: "Sneaky", baseNightly: "1" })).rejects.toThrow(/Choose a listing/);
-    expect((await ratePlanTable(managerA, {})).page.rows.every((r) => r.listing.id === listingA)).toBe(true);
+    await expect(checkPrice(managerA, listingB, { checkIn: day(29), checkOut: day(31), guests: 2 })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 

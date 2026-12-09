@@ -1188,6 +1188,15 @@ model Listing {
   contactName           String?
   contactEmail          String?
   contactPhone          String?
+  /// Prices (D-085 step 2): date ranges with a total; nightly and monthly are fallbacks for dates without one.
+  monthlyCents          Int?
+  /// Changeover rule: stays must start on checkInWeekday and end on checkOutWeekday (0 = Sunday) when
+  /// check-in falls between changeoverFrom and changeoverTo ("MM-DD", both null = all year).
+  changeoverOn          Boolean             @default(false)
+  checkInWeekday        Int?
+  checkOutWeekday       Int?
+  changeoverFrom        String?
+  changeoverTo          String?
   publishedAt           DateTime?
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
@@ -1199,6 +1208,7 @@ model Listing {
   calendarBlocks CalendarBlock[]
   quotes         Quote[]
   photos         ListingPhoto[]
+  stayPrices     StayPrice[]
   reservations   Reservation[]
 
   @@unique([companyId, slug])
@@ -1833,4 +1843,18 @@ model ListingPhoto {
   createdAt DateTime   @default(now())
 
   @@index([listingId, position])
+}
+
+/// A price for a date range on a unit's booking page (D-085): check-in startDate, check-out endDate.
+model StayPrice {
+  id         String   @id @default(cuid())
+  listingId  String
+  listing    Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  startDate  DateTime @db.Date
+  endDate    DateTime @db.Date
+  totalCents Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([listingId, startDate])
 }

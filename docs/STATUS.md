@@ -1,6 +1,21 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), step 1 of 6 done. Multiple roles per user is deferred.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), steps 1–2 of 6 done. Multiple roles per user is deferred.
+
+### Booking redesign, step 2: date-range prices (2026-12-08)
+- Migration `20261208180000_stay_prices`: a `StayPrice` table (a total for a check-in → check-out range; ranges on a unit can't overlap, enforced by the database), monthly price and changeover-rule columns on `Listing`. Each default rate plan's nightly price was copied to its unit.
+- Pricing (`src/lib/stays/range-pricing.ts`, `priceStay` in `booking.ts`):
+  - stays made of whole set ranges cost exactly their totals
+  - part of a range is pro-rated and marked "approx."
+  - other nights use the nightly price, or the monthly price on stays of 28+ nights
+  - with no price at all, the stay is "to be confirmed" and can still be requested
+  - deposits pick the pets or short-stay amount when set
+  - guests must follow the changeover rule and can't bring pets where none are allowed; staff aren't held to either
+  - minimum stay is no longer enforced
+- Each short-term unit has a **Prices** tab: the list of set prices (add, edit, select and remove, show past), **Fill weeks**, the "Stays run" rule, nightly and monthly prices, and Check a price.
+- **Short-Term → Prices** (formerly Rates) lists each unit's prices and keeps the cancellation policies.
+- Rate plans, seasons and their pages are gone. The tables stay in the database, unused.
+- Checked: `tests/integration/prices.test.ts` (8) and `tests/unit/range-pricing.test.ts` (7); stays and reservations tests updated. Not yet looked at in a browser.
 
 ### Booking redesign, step 1: the booking page lives on the unit (2026-12-08)
 - Migration `20261208170000_unit_booking_page`: new booking-page fields on `Listing` and a `ListingPhoto` table; minimum and maximum stay, advance notice and booking window reset to "no limit"; titles set to the unit names.

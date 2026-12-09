@@ -70,7 +70,7 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
           { title: "Messages", href: "/st/messages", icon: MessageSquare, permission: "messages.view" },
           { title: "Agreements", href: "/st/agreements", icon: FileSignature, permission: "reservations.view" },
           { title: "Booking Site", href: "/st/listings", icon: Home, permission: "listings.view" },
-          { title: "Rates", href: "/st/rates", icon: CircleDollarSign, permission: "rates.view" },
+          { title: "Prices", href: "/st/rates", icon: CircleDollarSign, permission: "rates.view" },
           { title: "Reports", href: "/st/reports", icon: ChartColumn, permission: "st.reports.view" },
         ],
       },

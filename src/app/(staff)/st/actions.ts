@@ -9,7 +9,8 @@ import type { Quote } from "@/lib/stays/pricing";
 import { toFormState } from "@/server/action-result";
 import type { FormState } from "@/server/validation";
 import { addPhotos, changePhoto, saveBookingPage, setBookingVisible, checkPrice, deleteFee, deleteTax, saveFee, saveTax, setListingStatus } from "@/server/st/listings";
-import { createRatePlan, deleteSeason, savePolicy, saveSeason, setRatePlanStatus, updateRatePlan } from "@/server/st/rates";
+import { savePolicy } from "@/server/st/rates";
+import { deletePriceRanges, fillPriceRanges, savePriceRange, savePriceSettings } from "@/server/st/prices";
 import { createBlock, releaseBlock } from "@/server/st/calendar";
 import { changeReservation, createReservation, keepReservationHold, operatorQuote, recordStayPayment, updateReservationNotes, voidStayPayment } from "@/server/st/reservations";
 import { sendHostMessage, updateGuest } from "@/server/st/guests";
@@ -101,29 +102,27 @@ export async function savePolicyAction(policyId: string | null, input: unknown) 
   return run(policyId ? "Policy saved." : "Policy added.", ({ ctx, ip }) => savePolicy(ctx, nullableId.parse(policyId), plain.parse(input) as never, ip));
 }
 
-export async function saveRatePlanAction(planId: string | null, input: unknown) {
-  return run(planId ? "Rate plan saved." : "Rate plan created.", async ({ ctx, ip }) => {
-    const pid = nullableId.parse(planId);
-    const data = plain.parse(input) as never;
-    if (pid) {
-      await updateRatePlan(ctx, pid, data, ip);
-      return pid;
-    }
-    return (await createRatePlan(ctx, data, ip)).id;
-  });
+// ── Prices on a unit (D-085) ──
+export async function savePriceSettingsAction(unitId: string, input: unknown) {
+  return runUnit("Prices saved.", ({ ctx, ip }) => savePriceSettings(ctx, id.parse(unitId), plain.parse(input) as never, ip));
 }
-
-const planOps = { activate: "Rate plan turned on.", deactivate: "Rate plan turned off.", make_default: "Now the default plan." } as const;
-export async function ratePlanStatusAction(planId: string, op: keyof typeof planOps) {
-  const o = z.enum(["activate", "deactivate", "make_default"]).parse(op);
-  return run(planOps[o], ({ ctx, ip }) => setRatePlanStatus(ctx, id.parse(planId), { op: o }, ip));
+export async function savePriceRangeAction(unitId: string, rangeId: string | null, input: unknown) {
+  return runUnit(rangeId ? "Price changed." : "Price added.", ({ ctx, ip }) => savePriceRange(ctx, id.parse(unitId), nullableId.parse(rangeId), plain.parse(input) as never, ip));
 }
-
-export async function saveSeasonAction(planId: string, seasonId: string | null, input: unknown) {
-  return run(seasonId ? "Season saved." : "Season added.", ({ ctx, ip }) => saveSeason(ctx, id.parse(planId), nullableId.parse(seasonId), plain.parse(input) as never, ip));
+export async function deletePriceRangesAction(unitId: string, rangeIds: string[]) {
+  return runUnit("Prices removed.", ({ ctx, ip }) => deletePriceRanges(ctx, id.parse(unitId), z.array(id).parse(rangeIds), ip));
 }
-export async function deleteSeasonAction(planId: string, seasonId: string) {
-  return run("Season removed.", ({ ctx, ip }) => deleteSeason(ctx, id.parse(planId), id.parse(seasonId), ip));
+export async function fillPriceRangesAction(unitId: string, input: unknown): Promise<FormState> {
+  try {
+    const { ctx, ip } = await session();
+    const r = await fillPriceRanges(ctx, id.parse(unitId), plain.parse(input) as never, ip);
+    revalidatePath("/lt", "layout");
+    revalidatePath("/st", "layout");
+    const parts = [`${r.added} ${r.added === 1 ? "price" : "prices"} added`, r.replaced ? `${r.replaced} replaced` : null, r.skipped ? `${r.skipped} skipped because those dates already have a price` : null].filter(Boolean);
+    return { ok: true, message: parts.join(", ") + "." };
+  } catch (e) {
+    return toFormState(e);
+  }
 }
 
 // ── Calendar ──

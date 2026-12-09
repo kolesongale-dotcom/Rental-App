@@ -14,7 +14,7 @@ import { endText, termText } from "@/components/lt/lease-format";
 import { adjustInvoice, createManualInvoice, getInvoice, invoiceTable, voidInvoice } from "@/server/lt/invoices";
 import { expireLeases, generateAllInvoices, generationHorizon } from "@/server/lt/invoice-engine";
 import { createUnit, getUnitWorkspace, leasableUnits, propertyTable, setUnitRate, unitTable, updateUnit } from "@/server/portfolio";
-import { createListing, listingFormDeps, setListingStatus } from "@/server/st/listings";
+import { createListing, bookingSiteUnits, setListingStatus } from "@/server/st/listings";
 import { runJob } from "@/server/jobs";
 import { buildWorld, signIn } from "../support/fixtures";
 
@@ -286,9 +286,9 @@ describe("unit kinds: short-term units from the UI", () => {
 
   it("a short-term unit is offered for a listing and can take one", async () => {
     const u = await createUnit(owner, w.propA.id, { ...base, name: "Kind Listing", kind: "short_term", capacity: "4" });
-    expect((await listingFormDeps(owner)).units.find((x) => x.id === u.id)).toMatchObject({ taken: false });
+    expect((await bookingSiteUnits(owner)).find((x) => x.id === u.id)).toMatchObject({ page: null });
     await createListing(owner, listingFor(u.id));
-    expect((await listingFormDeps(owner)).units.find((x) => x.id === u.id)).toMatchObject({ taken: true });
+    expect((await bookingSiteUnits(owner)).find((x) => x.id === u.id)?.page).not.toBeNull();
   });
 
   it("the property's unit list shows both kinds, and a short-term unit's page opens", async () => {

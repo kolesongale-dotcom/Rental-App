@@ -12,7 +12,7 @@ import { createTenant } from "@/server/lt/tenants";
 import { createLease, moveOutLease, renewLease, updateLease } from "@/server/lt/leases";
 import { DUAL_MODE_TERMS } from "@/server/lt/lease-calendar";
 import { kindChangeBlock, leasableUnits, setUnitRate, updateUnit } from "@/server/portfolio";
-import { listingFormDeps } from "@/server/st/listings";
+import { bookingSiteUnits } from "@/server/st/listings";
 import { calendarMonth, createBlock } from "@/server/st/calendar";
 import { createReservation } from "@/server/st/reservations";
 import { requestQuote } from "@/server/stay/site";
@@ -51,7 +51,7 @@ beforeAll(async () => {
 describe("a unit that is both", () => {
   it("is offered for leases and for listings", async () => {
     expect((await leasableUnits(owner)).map((u) => u.id)).toContain(beach.unitId);
-    expect((await listingFormDeps(owner)).units.map((u) => u.id)).toContain(beach.unitId);
+    expect((await bookingSiteUnits(owner)).map((u) => u.id)).toContain(beach.unitId);
   });
 
   it("a lease writes an active calendar block over its dates, and the listing stays published", async () => {

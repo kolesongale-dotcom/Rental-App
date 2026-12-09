@@ -9,7 +9,8 @@ import { sendMail } from "@/lib/mail";
 import { stayEmail } from "@/lib/mail/templates";
 import { addDays, formatISODate, formatRange, fromDb, isISODate, toDb, type ISODate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { effectivePricing, timeText } from "@/lib/stays/listing";
+import { timeText } from "@/lib/stays/listing";
+import { changeoverProblem, priceNights, type ChangeoverRule } from "@/lib/stays/range-pricing";
 import { MAX_STAY_NIGHTS, nightsBetween, PricingError, quoteStay, type Quote as PriceQuote } from "@/lib/stays/pricing";
 import type { Prisma } from "@/generated/prisma/client";
 import { companyToday } from "../company";
@@ -41,9 +42,7 @@ const REPLAY_MINUTES = 15;
 const pricingInclude = {
   unit: { select: { id: true, name: true, capacity: true } },
   property: { select: { id: true, name: true, address1: true, city: true, state: true, zip: true } },
-  ratePlans: {
-    select: { id: true, name: true, status: true, isDefault: true, baseNightlyCents: true, minStay: true, maxStay: true, weeklyDiscountBps: true, monthlyDiscountBps: true, cancellationPolicyId: true, seasons: { where: { isActive: true } } },
-  },
+  stayPrices: { orderBy: { startDate: "asc" }, select: { startDate: true, endDate: true, totalCents: true } },
   fees: { where: { isActive: true } },
   taxRules: { where: { isActive: true } },
 } as const satisfies Prisma.ListingInclude;
@@ -64,31 +63,40 @@ export async function loadPricedListing(client: Client, where: Prisma.ListingWhe
 export type Priced = { quote: PriceQuote; ratePlanId: string | null; cancellationPolicyId: string | null };
 
 export function priceStay(l: PricedListing, stay: { checkIn: ISODate; checkOut: ISODate; adults: number; children: number; pets: number }): Priced {
-  const pricing = effectivePricing(l, l.ratePlans);
-  const plan = l.ratePlans.find((p) => p.id === pricing.plan?.id);
-  if (pricing.baseNightlyCents <= 0) throw new ValidationError("This place doesn't have a nightly rate yet.");
   try {
+    const set = priceNights({
+      checkIn: stay.checkIn,
+      checkOut: stay.checkOut,
+      ranges: l.stayPrices.map((r) => ({ startDate: fromDb(r.startDate), endDate: fromDb(r.endDate), totalCents: r.totalCents })),
+      nightlyCents: l.baseNightlyCents,
+      monthlyCents: l.monthlyCents,
+    });
     const quote = quoteStay({
       checkIn: stay.checkIn,
       checkOut: stay.checkOut,
       guests: stay.adults + stay.children,
       pets: stay.pets,
-      baseNightlyCents: pricing.baseNightlyCents,
-      minStay: pricing.minStay,
-      maxStay: pricing.maxStay,
-      weeklyDiscountBps: pricing.weeklyDiscountBps,
-      monthlyDiscountBps: pricing.monthlyDiscountBps,
+      baseNightlyCents: l.baseNightlyCents,
       maxGuests: l.unit.capacity ?? 1,
-      securityDepositCents: l.securityDepositCents,
-      seasons: (plan?.seasons ?? []).map((s) => ({ ...s, startDate: fromDb(s.startDate), endDate: fromDb(s.endDate) })),
+      securityDepositCents: depositFor(l, stay),
       fees: l.fees,
       taxes: l.taxRules,
+      presetNights: set?.nights ?? [],
+      priceToConfirm: !set,
+      approx: set?.approx,
     });
-    return { quote, ratePlanId: pricing.plan?.id ?? null, cancellationPolicyId: pricing.cancellationPolicyId };
+    return { quote, ratePlanId: null, cancellationPolicyId: l.cancellationPolicyId };
   } catch (e) {
     if (e instanceof PricingError) throw new ValidationError(e.message);
     throw e;
   }
+}
+
+/** The refundable deposit for a stay: with pets, or under a week, when those are set (D-085). */
+export function depositFor(l: { securityDepositCents: number; petDepositCents: number | null; shortStayDepositCents: number | null }, stay: { checkIn: ISODate; checkOut: ISODate; pets: number }) {
+  if (stay.pets > 0 && l.petDepositCents != null) return l.petDepositCents;
+  if (nightsBetween(stay.checkIn, stay.checkOut) < 7 && l.shortStayDepositCents != null) return l.shortStayDepositCents;
+  return l.securityDepositCents;
 }
 
 // ───────────────────────── Stay input and date rules ─────────────────────────
@@ -121,9 +129,12 @@ function hoursUntil(checkIn: ISODate, checkInTime: string, timeZone: string, now
 }
 
 /** Guest-side date rules: not in the past, enough notice, inside the booking window. Staff skip notice and window. */
-export function checkStayDates(l: { advanceNoticeHours: number; bookingWindowDays: number; checkInTime: string }, stay: StayInput, today: ISODate, timeZone: string, guest: boolean) {
+export function checkStayDates(l: { advanceNoticeHours: number; bookingWindowDays: number; checkInTime: string; petsAllowed: boolean } & ChangeoverRule, stay: StayInput, today: ISODate, timeZone: string, guest: boolean) {
   if (stay.checkIn < today) throw new ValidationError("Check-in can't be in the past.", "checkIn");
   if (!guest) return;
+  if (stay.pets > 0 && !l.petsAllowed) throw new ValidationError("Pets aren't allowed at this place.", "pets");
+  const changeover = changeoverProblem(l, stay.checkIn, stay.checkOut);
+  if (changeover) throw new ValidationError(changeover, "checkIn");
   if (stay.checkIn > addDays(today, l.bookingWindowDays)) throw new ValidationError(`Bookings open ${l.bookingWindowDays} days ahead. Pick an earlier check-in.`, "checkIn");
   if (l.advanceNoticeHours > 0 && hoursUntil(stay.checkIn, l.checkInTime, timeZone) < l.advanceNoticeHours)
     throw new ValidationError(`This place needs at least ${l.advanceNoticeHours} hours' notice before check-in.`, "checkIn");
@@ -345,7 +356,7 @@ export async function reserveFromQuote(token: string, input: z.input<typeof chec
     const stay: StayInput = { checkIn: fromDb(q.checkIn), checkOut: fromDb(q.checkOut), adults: q.adults, children: q.children, pets: q.pets };
     checkStayDates(l, stay, today, company.timeZone, true);
     // The guest pays what the quote showed (it is at most 30 minutes old).
-    const priced = { quote: q.snapshot as unknown as PriceQuote, ratePlanId: q.ratePlanId, cancellationPolicyId: effectivePricing(l, l.ratePlans).cancellationPolicyId };
+    const priced = { quote: q.snapshot as unknown as PriceQuote, ratePlanId: q.ratePlanId, cancellationPolicyId: l.cancellationPolicyId };
     const guestId = await upsertGuest(tx, l.companyId, d);
     const consumed = await tx.quote.updateMany({ where: { id: q.id, status: "active" }, data: { status: "consumed", consumedAt: new Date() } });
     if (consumed.count !== 1) throw new ValidationError("This quote was already used.");

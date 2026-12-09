@@ -318,7 +318,9 @@ export function PriceCheck({ listingId, defaultIn, defaultOut }: { listingId: st
         </div>
       </form>
       <InputError message={error} />
-      {quote && (
+      {quote?.priceToConfirm && <p className="text-sm text-amber-700 dark:text-amber-400">Some of these nights have no price. Guests can still ask for them; they see “Price to be confirmed”.</p>}
+      {quote?.approx && <p className="text-xs text-muted-foreground">Part of a set price range is used, so the nights are pro-rated. Guests see “approx.”</p>}
+      {quote && !quote.priceToConfirm && (
         <div aria-live="polite" className="rounded-lg border text-sm">
           <dl className="divide-y">
             <Line label={`${quote.nightCount} night${quote.nightCount === 1 ? "" : "s"}`} cents={quote.lodgingCents + (quote.discount?.cents ?? 0)} hint={`${formatISODate(quote.checkIn)} – ${formatISODate(quote.checkOut)}`} />

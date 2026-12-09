@@ -17,7 +17,7 @@ export async function loadUnitFrame(ctx: StaffContext, propertyId: string, unitI
 }
 
 // Adapted from OpenKOS (Apache-2.0): unit workspace (Overview, Rates, Lease History; Maintenance and Inspections come later).
-export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; data: Awaited<ReturnType<typeof loadUnitFrame>>; active: "overview" | "rates" | "leases" | "booking"; children: ReactNode }) {
+export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; data: Awaited<ReturnType<typeof loadUnitFrame>>; active: "overview" | "rates" | "leases" | "booking" | "prices"; children: ReactNode }) {
   const { property, unit, deps } = data;
   const propertyHref = `/lt/properties/${property.id}`;
   const base = `${propertyHref}/units/${unit.id}`;
@@ -57,6 +57,7 @@ export function UnitFrame({ ctx, data, active, children }: { ctx: StaffContext; 
             ...(takesLeases(unit.kind) ? [{ key: "rates", label: "Rates", href: `${base}/rates` }] : []),
             ...(takesLeases(unit.kind) && can(ctx, "leases.view") ? [{ key: "leases", label: "Lease History", href: `${base}/leases` }] : []),
             ...(takesStays(unit.kind) && can(ctx, "listings.view") ? [{ key: "booking", label: "Booking Site", href: `${base}/booking` }] : []),
+            ...(takesStays(unit.kind) && can(ctx, "rates.view") ? [{ key: "prices", label: "Prices", href: `${base}/prices` }] : []),
           ]}
         />
         {children}

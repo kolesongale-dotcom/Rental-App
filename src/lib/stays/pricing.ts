@@ -41,6 +41,12 @@ export type QuoteInput = {
   taxes?: TaxInput[];
   weeklyDiscountBps?: number;
   monthlyDiscountBps?: number;
+  /** Nights already priced by date-range prices (D-085); replaces the base rate and seasons. */
+  presetNights?: { date: ISODate; cents: number; source: string }[];
+  /** No price is set for some of these dates: the nights are $0 and staff confirm the price. */
+  priceToConfirm?: boolean;
+  /** Part of a set range was used, so the price is pro-rated. */
+  approx?: boolean;
 };
 
 export type QuoteNight = { date: ISODate; cents: number; listCents: number; source: string };
@@ -60,6 +66,8 @@ export type Quote = {
   includedTaxes: { name: string; rateBps: number; cents: number }[];
   depositCents: number;
   totalCents: number;
+  priceToConfirm: boolean;
+  approx: boolean;
 };
 
 /** Round half away from zero; amounts here are never negative except season adjustments. */
@@ -119,7 +127,12 @@ export function quoteStay(input: QuoteInput): Quote {
   const dates = stayNights(input.checkIn, input.checkOut);
   if (input.maxStay != null && dates.length > input.maxStay) throw new PricingError(`The longest stay is ${input.maxStay} nights.`);
 
-  const list = dates.map((date) => ({ date, ...nightRate(date, input.baseNightlyCents, input.seasons) }));
+  const preset = input.presetNights && new Map(input.presetNights.map((n) => [n.date, n]));
+  const list = dates.map((date) => {
+    const n = preset?.get(date);
+    if (preset) return { date, cents: wholeCents(n?.cents ?? 0, "A night's price"), source: n?.source ?? "To be confirmed", minStay: 1 };
+    return { date, ...nightRate(date, input.baseNightlyCents, input.seasons) };
+  });
   const minStay = Math.max(input.minStay ?? 1, ...list.map((n) => n.minStay));
   if (dates.length < minStay) throw new PricingError(`The shortest stay for these dates is ${minStay} nights.`);
 
@@ -169,5 +182,7 @@ export function quoteStay(input: QuoteInput): Quote {
     includedTaxes,
     depositCents,
     totalCents,
+    priceToConfirm: !!input.priceToConfirm,
+    approx: !!input.approx && !input.priceToConfirm,
   };
 }

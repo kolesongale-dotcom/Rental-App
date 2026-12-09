@@ -5,18 +5,17 @@ import { authorize, can, canProperty } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
-import { fromDb, isISODate, toDb } from "@/lib/dates";
+import { isISODate } from "@/lib/dates";
 import { parseDollars } from "@/lib/money";
-import { BED_TYPES, type Bedroom, effectivePricing, listingReadiness } from "@/lib/stays/listing";
-import { PricingError, quoteStay } from "@/lib/stays/pricing";
-import type { Prisma } from "@/generated/prisma/client";
-import { companyToday, slugify } from "../company";
+import { BED_TYPES, type Bedroom } from "@/lib/stays/listing";
+import { slugify } from "../company";
 import { ValidationError } from "../errors";
 import { paymentLink } from "../lt/leases";
+import { loadPricedListing, priceStay } from "./booking";
 import { saveUpload } from "../files";
 import { readPhoto } from "../images";
 import { storage } from "@/lib/storage";
-import { dollarsToCents, lines, listParams, optText, optWholeNumber, pageSlice, percent, reqText, timeOfDay, wholeNumber, yesNo } from "./common";
+import { dollarsToCents, lines, optText, optWholeNumber, percent, reqText, timeOfDay, wholeNumber, yesNo } from "./common";
 
 /**
  * Listings: the guest-facing page for each short-term unit (adapted from Openfront Rental
@@ -24,7 +23,6 @@ import { dollarsToCents, lines, listParams, optText, optWholeNumber, pageSlice, 
  * base rate or its default rate plan (see effectivePricing).
  */
 
-const planSelect = { id: true, name: true, status: true, isDefault: true, baseNightlyCents: true, minStay: true, maxStay: true, weeklyDiscountBps: true, monthlyDiscountBps: true, cancellationPolicyId: true } as const;
 
 export const listingInput = z
   .object({
@@ -120,149 +118,18 @@ export async function updateListing(ctx: StaffContext, id: string, input: Listin
 
 const statusInput = z.object({ op: z.enum(["publish", "pause", "unpublish", "archive"]) }).strict();
 
-/** Publish needs a nightly rate; the other readiness gaps are warnings shown before publishing. */
+/** Publish, pause, unpublish or archive a booking page. Unpriced dates can still be requested (D-085). */
 export async function setListingStatus(ctx: StaffContext, id: string, input: z.input<typeof statusInput>, ip?: string) {
   const { op } = statusInput.parse(input);
   const l = await findListing(ctx, id);
   authorize(ctx, "listings.manage", { propertyId: l.propertyId });
   if (l.status === "archived") throw new ValidationError("This listing is archived.");
-  if (op === "publish") {
-    const full = await getListing(ctx, id);
-    if (!full.readiness.find((r) => r.id === "rate")!.ready) throw new ValidationError("Set a nightly rate before publishing.");
-  }
   const status = { publish: "published", pause: "paused", unpublish: "draft", archive: "archived" } as const;
   await scopedDb(ctx).listing.update({ where: { id }, data: { status: status[op], ...(op === "publish" ? { publishedAt: new Date() } : {}) } });
   await audit({ action: `listings.${op}`, actorId: ctx.userId, companyId: ctx.companyId, targetType: "listing", targetId: id, propertyId: l.propertyId, ip });
 }
 
 // ───────────────────────── Reading ─────────────────────────
-
-const listingInclude = {
-  property: { select: { id: true, name: true, city: true, state: true } },
-  unit: { select: { id: true, name: true, capacity: true, bedrooms: true, bathroomsHalfUnits: true } },
-  ratePlans: { select: planSelect, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] },
-  cancellationPolicy: { select: { id: true, name: true } },
-} satisfies Prisma.ListingInclude;
-
-type ListingRow = Prisma.ListingGetPayload<{ include: typeof listingInclude }>;
-
-function shape(l: ListingRow) {
-  const pricing = effectivePricing(l, l.ratePlans);
-  const readiness = listingReadiness({ ...l, nightlyCents: pricing.baseNightlyCents, cancellationPolicyId: pricing.cancellationPolicyId, unitCapacity: l.unit.capacity });
-  return {
-    id: l.id,
-    title: l.title,
-    slug: l.slug,
-    status: l.status,
-    bookingMode: l.bookingMode,
-    property: l.property,
-    unit: l.unit,
-    minStay: pricing.minStay,
-    maxStay: pricing.maxStay,
-    nightlyCents: pricing.baseNightlyCents,
-    plan: pricing.plan ? { id: pricing.plan.id, name: pricing.plan.name } : null,
-    policy: l.cancellationPolicy,
-    readiness,
-    ready: readiness.every((r) => r.ready),
-  };
-}
-
-export const LISTING_VIEWS = ["all", "attention", "published", "unpublished"] as const;
-
-export async function listingTable(ctx: StaffContext, sp: Record<string, string | string[] | undefined>, propertyId?: string | null) {
-  authorize(ctx, "listings.view", { propertyId });
-  const p = listParams(sp, LISTING_VIEWS, "all");
-  const rows = (
-    await scopedDb(ctx).listing.findMany({
-      where: { deletedAt: null, ...(propertyId ? { propertyId } : {}) },
-      include: listingInclude,
-      orderBy: [{ property: { name: "asc" } }, { title: "asc" }],
-    })
-  ).map(shape);
-  const live = rows.filter((r) => r.status !== "archived");
-  const inView = (r: (typeof rows)[number], v: (typeof LISTING_VIEWS)[number]) =>
-    v === "all" ? r.status !== "archived" : v === "attention" ? r.status !== "archived" && !r.ready : v === "published" ? r.status === "published" : r.status === "draft" || r.status === "paused" || r.status === "archived";
-  const q = p.q.toLowerCase();
-  const matching = rows.filter((r) => inView(r, p.view) && (!q || `${r.title} ${r.property.name} ${r.unit.name}`.toLowerCase().includes(q)));
-  const units = await scopedDb(ctx).unit.count({ where: { kind: { in: ["short_term", "both"] }, deletedAt: null, ...(propertyId ? { propertyId } : {}) } });
-  return {
-    ...p,
-    page: pageSlice(matching, p.page),
-    matching: matching.length,
-    total: live.length,
-    counts: Object.fromEntries(LISTING_VIEWS.map((v) => [v, rows.filter((r) => inView(r, v)).length])) as Record<(typeof LISTING_VIEWS)[number], number>,
-    stats: {
-      live: rows.filter((r) => r.status === "published").length,
-      attention: live.filter((r) => !r.ready).length,
-      unitsWithout: Math.max(0, units - live.length),
-      averageNightly: live.length ? Math.round(live.reduce((a, r) => a + r.nightlyCents, 0) / live.length) : 0,
-    },
-  };
-}
-
-export async function getListing(ctx: StaffContext, id: string) {
-  authorize(ctx, "listings.view");
-  const l = await scopedDb(ctx).listing.findFirst({
-    where: { id, deletedAt: null },
-    include: {
-      ...listingInclude,
-      property: { select: { id: true, name: true, address1: true, city: true, state: true, zip: true } },
-      fees: { orderBy: { createdAt: "asc" } },
-      taxRules: { orderBy: { createdAt: "asc" } },
-    },
-  });
-  if (!l) throw new NotFoundError();
-  const today = await companyToday(ctx.companyId);
-  const holds = can(ctx, "calendar.view")
-    ? await scopedDb(ctx).calendarBlock.findMany({ where: { unitId: l.unitId, status: "active", endDate: { gt: toDb(today) } }, orderBy: { startDate: "asc" }, take: 8 })
-    : [];
-  return {
-    ...shape(l),
-    raw: {
-      subtitle: l.subtitle,
-      description: l.description,
-      baseNightlyCents: l.baseNightlyCents,
-      securityDepositCents: l.securityDepositCents,
-      minStay: l.minStay,
-      maxStay: l.maxStay,
-      advanceNoticeHours: l.advanceNoticeHours,
-      bookingWindowDays: l.bookingWindowDays,
-      checkInTime: l.checkInTime,
-      checkOutTime: l.checkOutTime,
-      houseRules: l.houseRules,
-      amenities: l.amenities,
-      paymentLinkUrl: l.paymentLinkUrl,
-      paymentDueHours: l.paymentDueHours,
-      releaseUnpaidDays: l.releaseUnpaidDays,
-      cancellationPolicyId: l.cancellationPolicyId,
-      publishedAt: l.publishedAt?.toISOString() ?? null,
-    },
-    propertyAddress: l.property,
-    ratePlans: l.ratePlans,
-    fees: l.fees,
-    taxes: l.taxRules,
-    holds: holds.map((h) => ({ id: h.id, reason: h.reason, startDate: fromDb(h.startDate), endDate: fromDb(h.endDate), notes: h.notes })),
-    today,
-  };
-}
-
-export type ListingDetail = Awaited<ReturnType<typeof getListing>>;
-
-/** Units a new listing can go on (short-term, in scope, without a current listing). */
-export async function listingFormDeps(ctx: StaffContext) {
-  const [units, policies] = await Promise.all([
-    scopedDb(ctx).unit.findMany({
-      where: { kind: { in: ["short_term", "both"] }, deletedAt: null },
-      select: { id: true, name: true, capacity: true, property: { select: { id: true, name: true } }, listings: { where: { deletedAt: null, status: { not: "archived" } }, select: { id: true } } },
-      orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
-    }),
-    scopedDb(ctx).cancellationPolicy.findMany({ where: { isActive: true }, select: { id: true, name: true, summary: true }, orderBy: { name: "asc" } }),
-  ]);
-  return {
-    units: (can(ctx, "listings.manage") ? units : []).map((u) => ({ id: u.id, label: `${u.property.name} · ${u.name}`, capacity: u.capacity, taken: u.listings.length > 0 })),
-    policies,
-  };
-}
 
 // ───────────────────────── Fees and taxes ─────────────────────────
 
@@ -354,49 +221,14 @@ const priceInput = z
   })
   .strict();
 
-/** Everything the pricing engine needs for one listing (also used by quotes later). */
-export async function pricingConfig(ctx: StaffContext, listingId: string) {
-  const l = await scopedDb(ctx).listing.findFirst({
-    where: { id: listingId, deletedAt: null },
-    include: {
-      unit: { select: { capacity: true } },
-      ratePlans: { select: { ...planSelect, seasons: { where: { isActive: true } } } },
-      fees: { where: { isActive: true } },
-      taxRules: { where: { isActive: true } },
-    },
-  });
-  if (!l) throw new NotFoundError();
-  const pricing = effectivePricing(l, l.ratePlans);
-  const plan = l.ratePlans.find((p) => p.id === pricing.plan?.id);
-  return {
-    listing: l,
-    pricing,
-    input: {
-      baseNightlyCents: pricing.baseNightlyCents,
-      minStay: pricing.minStay,
-      maxStay: pricing.maxStay,
-      weeklyDiscountBps: pricing.weeklyDiscountBps,
-      monthlyDiscountBps: pricing.monthlyDiscountBps,
-      maxGuests: l.unit.capacity ?? 1,
-      securityDepositCents: l.securityDepositCents,
-      seasons: (plan?.seasons ?? []).map((s) => ({ ...s, startDate: fromDb(s.startDate), endDate: fromDb(s.endDate) })),
-      fees: l.fees,
-      taxes: l.taxRules,
-    },
-  };
-}
-
-/** "What would these dates cost?" on the listing page. Rules on dates (notice, window) come with quotes. */
+/** "What would these dates cost?" with today's prices, fees and taxes (staff, on the Prices tab). */
 export async function checkPrice(ctx: StaffContext, listingId: string, input: z.input<typeof priceInput>) {
   authorize(ctx, "rates.view");
   const d = priceInput.parse(input);
-  const { input: cfg } = await pricingConfig(ctx, listingId);
-  try {
-    return quoteStay({ ...cfg, checkIn: d.checkIn, checkOut: d.checkOut, guests: d.guests, pets: d.pets });
-  } catch (e) {
-    if (e instanceof PricingError) throw new ValidationError(e.message);
-    throw e;
-  }
+  const mine = await scopedDb(ctx).listing.findFirst({ where: { id: listingId, deletedAt: null }, select: { id: true } });
+  const l = mine && (await loadPricedListing(db, { id: mine.id }));
+  if (!l) throw new NotFoundError();
+  return priceStay(l, { checkIn: d.checkIn, checkOut: d.checkOut, adults: d.guests, children: 0, pets: d.pets }).quote;
 }
 
 // ───────────────────────── Booking page on the unit (D-085) ─────────────────────────

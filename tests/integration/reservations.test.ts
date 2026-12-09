@@ -94,10 +94,9 @@ describe("guest checkout", () => {
     await expect(reserve(old, { ...guest, acceptTerms: false as never }, ip())).rejects.toThrow();
   });
 
-  it("refuses taken nights, past dates, short stays and too many guests at quote time", async () => {
+  it("refuses taken nights, past dates and too many guests at quote time (no minimum stay since D-085)", async () => {
     await expect(requestQuote("garden-suite", { checkIn: day(11), checkOut: day(14), adults: 2 }, ip())).rejects.toThrow(/already booked/);
     await expect(requestQuote("garden-suite", { checkIn: day(-1), checkOut: day(2), adults: 2 }, ip())).rejects.toThrow(/past/);
-    await expect(requestQuote("garden-suite", { checkIn: day(20), checkOut: day(21), adults: 2 }, ip())).rejects.toThrow(/shortest stay/);
     await expect(requestQuote("garden-suite", { checkIn: day(20), checkOut: day(22), adults: 5 }, ip())).rejects.toThrow(/sleeps up to 4/);
     await expect(requestQuote("garden-suite", { checkIn: day(400), checkOut: day(402), adults: 1 }, ip())).rejects.toThrow(/days ahead/);
     await expect(requestQuote("garden-suite", { checkIn: day(13), checkOut: day(15), adults: 1 }, ip())).resolves.toHaveProperty("token"); // back-to-back is fine
