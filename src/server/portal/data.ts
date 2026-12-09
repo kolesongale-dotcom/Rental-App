@@ -14,6 +14,7 @@ import { recordPayment } from "../lt/payments";
 import { createTicket } from "../lt/maintenance";
 import { notifyStaff } from "../notify-staff";
 import { formatCents } from "@/lib/money";
+import { payUrlFor } from "../payment-page";
 
 /**
  * Tenant portal data (adapted from OpenKOS tenant portal, Apache-2.0).
@@ -81,7 +82,8 @@ export async function portalHome(t: TenantContext) {
     overdueCents: open.filter((i) => fromDb(i.dueDate) < now).reduce((a, i) => a + i.totalCents - i.paidCents, 0),
     openInvoices: open.length,
     nextInvoice: next ? { id: next.id, number: next.number, dueDate: fromDb(next.dueDate), balanceCents: next.totalCents - next.paidCents, overdue: fromDb(next.dueDate) < now } : null,
-    payLink: next?.paymentLinkUrl ?? leases.find((l) => l.paymentLinkUrl)?.paymentLinkUrl ?? null,
+    // D-086: the lease's own link if it has one, else the shared Payment page.
+    payLink: await payUrlFor(t.companyId, next?.paymentLinkUrl ?? leases.find((l) => l.paymentLinkUrl)?.paymentLinkUrl, next ? { ref: next.number, amountCents: next.totalCents - next.paidCents } : {}),
     pending: { count: pending._count, cents: pending._sum.amountCents ?? 0 },
     tickets: tickets.map((x) => ({ ...x, createdAt: x.createdAt.toISOString() })),
     documents,
@@ -142,7 +144,7 @@ export async function portalInvoice(t: TenantContext, id: string) {
     leaseId: i.lease.id,
     unit: i.lease.unit.name,
     property: i.lease.property.name,
-    payLink: i.paymentLinkUrl ?? i.lease.paymentLinkUrl ?? null,
+    payLink: await payUrlFor(t.companyId, i.paymentLinkUrl ?? i.lease.paymentLinkUrl, { ref: i.number, amountCents: i.totalCents - i.paidCents }),
   };
 }
 

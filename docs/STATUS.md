@@ -1,6 +1,19 @@
 # Status
 
-## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085), steps 1–5 of 6 done. Step 6 (a Payments page for tenants and guests) is still to come. Multiple roles per user is deferred.
+## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085) is done, all 6 steps. Multiple roles per user is deferred.
+
+### Booking redesign, step 6: one Payment page for tenants and guests (2026-12-08, D-086)
+- **Admin → Payment page** (needs "Company settings"):
+  - the ways you accept money, each a link (https), instructions, or both
+  - reorder, hide or remove them
+  - a note shown at the top of the page
+  - "How this works" opens in a pop-up
+  - migration `20261208210000_payment_page`
+- **`/pay`** is the public page everyone sees. It shows the amount and the reference to quote (invoice number or confirmation code) when the link carries them, then the ways to pay and what to do after paying. Nothing is looked up from the link, and the app still takes no payments.
+- Where people are sent:
+  - **Tenants:** Pay Online in the portal, rent reminders and late-fee emails use the lease's own payment link if it has one, otherwise the Payment page. The lease form's hint now says to leave the link blank to use the shared page.
+  - **Guests:** the trip page and the accepted and payment-reminder emails use the Payment page. Old per-listing links are only a fallback when the Payment page has no ways to pay. With neither, guests are told "We'll be in touch about how to pay."
+- Checked: `tests/integration/payment-page.test.ts` (6). Not seen in a browser: the dev server wasn't restarted after the earlier crash.
 
 ### Booking redesign, step 5: requests only (2026-12-08)
 - Guests only send requests, which hold the dates ("We'll reply within 72 hours"). Migration `20261208200100_requests_only` moved every page to request mode. Checkout, the trip page and the emails no longer promise a payment link: once accepted, payment is arranged with the guest.

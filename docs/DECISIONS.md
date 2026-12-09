@@ -486,7 +486,7 @@ The listing form and rate plans confused the owner. The guest site should look l
    
    We match its look and colors (the owner asked), but not Shore Rentals' name, logo or image files.
 5. **Requests only.** The guest sends a request, and the dates are held: "We'll reply within 72 hours." Staff accept or decline. Payment is arranged by people, not the app. An unanswered request keeps holding the dates, and staff get a reminder after 72 hours. Guests can keep using the private trip link, or make an account with a password to see all their trips.
-6. **Payments page** shared by tenants and guests (later).
+6. **Payments page** shared by tenants and guests. Built as D-086.
 
 ### D-085 notes (steps 3–4)
 - The guest site's colors and type follow the owner's Shore Rentals page. This is an owner-requested exception to D-026, the neutral Openfront look. No Shore Rentals name, logo or image files are used, and the icons are lucide.
@@ -497,3 +497,10 @@ The listing form and rate plans confused the owner. The guest site should look l
 - **Guests only send requests.** The old "instant" mode remains in code only for listings still set that way, and the migration moved them all to request mode.
 - **Price on accept.** It's stored as `Reservation.adjustmentCents` plus one "adjustment" line, so total = lodging + fees + taxes + adjustment. The database guard allows it only while the stay is pending.
 - **Guest accounts** use their own tables (`GuestAccount`, `GuestSession`) and their own cookie (`rp_guest`, path /stay). Trips are joined to an account by holding the trip, never by matching email, because email addresses aren't verified. No password reset until email is connected; trip links are the fallback.
+
+**D-086 · One Payment page for tenants and guests (owner, D-085 step 6).** The owner asked for "a Payment page that functions for tenants as well as guests" instead of per-listing links. The app still takes no payments (D-020).
+- The company keeps a list of ways to pay (`PaymentOption`: name, https link and/or instructions, order, shown or hidden) and a note. Both are edited in Admin → Payment page.
+- The public `/pay` page lists them. Links to it carry `ref` (invoice number or confirmation code) and `amount`, which only label the page, are checked against a strict pattern, and are never looked up.
+- **Precedence:**
+  - For a lease, its own payment link (D-039) still wins, because staff set it on purpose for that lease; blank means the Payment page.
+  - For a stay, the Payment page wins over a link copied from an old listing, because the owner wants no per-listing links.

@@ -68,6 +68,9 @@ model Company {
   calendarBlocks       CalendarBlock[]
   guests               Guest[]
   guestAccounts        GuestAccount[]
+  paymentOptions       PaymentOption[]
+  /// Shown at the top of the shared Payment page (D-086), e.g. "Rent is due on the 1st."
+  paymentPageNote      String?
   quotes               Quote[]
   stayAgreements       StayAgreement[]
   securityDeposits     SecurityDeposit[]
@@ -1407,6 +1410,23 @@ model CalendarBlock {
 // ───────────────────────── Short-term: guests, quotes, reservations (Phase 3, slice 2) ─────────────────────────
 
 /// A person who books a stay. One row per email per company (matched on booking).
+/// One way to pay on the shared Payment page for tenants and guests (D-086). The app takes no
+/// payments (D-020): each option is a link to pay elsewhere and/or instructions (Zelle, check…).
+model PaymentOption {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  label        String
+  url          String?
+  instructions String?
+  position     Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([companyId, position])
+}
+
 /// Optional booking-site account (D-085): a password-protected list of the trips saved to it.
 model GuestAccount {
   id           String         @id @default(cuid())

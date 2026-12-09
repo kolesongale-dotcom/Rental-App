@@ -14,6 +14,7 @@ import type { ReminderType } from "@/generated/prisma/client";
 import { companyToday } from "../company";
 import { ValidationError } from "../errors";
 import { fullName } from "./tenants";
+import { hasPaymentPage, paymentPageUrl } from "../payment-page";
 
 /**
  * Rent reminders by email (adapted from OpenKOS SendRentReminders /
@@ -36,7 +37,7 @@ const invoiceInclude = {
   },
 } as const;
 
-type Company = { id: string; name: string; phone: string | null; email: string | null; reviewReminders?: boolean };
+type Company = { id: string; name: string; phone: string | null; email: string | null; reviewReminders?: boolean; payPage?: boolean };
 type InvoiceForReminder = {
   id: string;
   number: string;
@@ -78,7 +79,8 @@ function message(company: Company, inv: InvoiceForReminder, kind: RentReminderKi
     period: ps && pe ? formatRange(ps, pe) : null,
     balance: formatCents(inv.totalCents - inv.paidCents),
     dueDate: formatISODate(fromDb(inv.dueDate)),
-    payUrl: inv.paymentLinkUrl,
+    // D-086: the invoice's own link, else the shared Payment page.
+    payUrl: inv.paymentLinkUrl ?? (company.payPage ? paymentPageUrl({ ref: inv.number, amountCents: inv.totalCents - inv.paidCents }) : null),
   });
 }
 
@@ -123,8 +125,9 @@ export async function sendDueReminders(now = new Date()) {
   let failed = 0;
   let noEmail = 0;
   let held = 0;
-  for (const c of companies) {
-    if (localHour(c.timeZone, now) < REMINDER_HOUR) continue;
+  for (const company of companies) {
+    if (localHour(company.timeZone, now) < REMINDER_HOUR) continue;
+    const c = { ...company, payPage: await hasPaymentPage(company.id) };
     const today = todayIn(c.timeZone, now);
     const settings = { daysBefore: c.reminderDaysBefore, overdueDays: c.reminderOverdueDays };
     const oldest = addDays(today, -Math.max(0, ...settings.overdueDays));
@@ -166,7 +169,7 @@ export async function sendInvoiceReminder(ctx: StaffContext, invoiceId: string, 
   if (!["pending", "partial"].includes(inv.status) || inv.totalCents - inv.paidCents <= 0) {
     throw new ValidationError("This invoice has nothing left to pay.");
   }
-  const company = await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { id: true, name: true, phone: true, email: true } });
+  const company = { ...(await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { id: true, name: true, phone: true, email: true } })), payPage: await hasPaymentPage(ctx.companyId) };
   const today = await companyToday(ctx.companyId);
   const due = fromDb(inv.dueDate);
   const kind: RentReminderKind = due > today ? "upcoming" : due === today ? "due_today" : "overdue";

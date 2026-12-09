@@ -113,7 +113,7 @@ export function LeaseEditSheet({ lease, open, onOpenChange }: { lease: LeaseSumm
       <Field id="depositReceivedOn" label="Deposit received on" optional error={errors.depositReceivedOn}>
         <DateInput id="depositReceivedOn" value={v.depositReceivedOn} onChange={(x) => setV((p) => ({ ...p, depositReceivedOn: x }))} />
       </Field>
-      <Field id="paymentLinkUrl" label="Payment link" optional error={errors.paymentLinkUrl} hint="Changing it also updates unpaid invoices that still show the old link.">
+      <Field id="paymentLinkUrl" label="Payment link" optional error={errors.paymentLinkUrl} hint="Blank uses the shared Payment page. Changing it also updates unpaid invoices that still show the old link.">
         <Input id="paymentLinkUrl" type="url" placeholder="https://" value={v.paymentLinkUrl} onChange={(e) => setV((p) => ({ ...p, paymentLinkUrl: e.target.value }))} />
       </Field>
       <fieldset className="space-y-2">

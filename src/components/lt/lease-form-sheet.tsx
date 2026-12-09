@@ -294,7 +294,7 @@ export function LeaseFormSheet({
               label="Payment link"
               optional
               error={errors.paymentLinkUrl}
-              hint="Paste the link tenants use to pay (e.g. your Zelle, Venmo or payment page). It appears on every invoice."
+              hint="Leave blank to use the shared Payment page (Admin → Payment page). Fill it in only if this lease is paid somewhere else."
             >
               <Input id="paymentLinkUrl" type="url" placeholder="https://" value={v.paymentLinkUrl} onChange={(e) => set("paymentLinkUrl", e.target.value)} />
             </Field>

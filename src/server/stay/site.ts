@@ -15,7 +15,7 @@ import type { Quote as PriceQuote } from "@/lib/stays/pricing";
 import type { ReservationStatusValue } from "@/lib/stays/reservation";
 import { companyToday } from "../company";
 import { ValidationError } from "../errors";
-import { checkoutInput, checkStayDates, createQuote, loadPricedListing, nightsFree, priceStay, reserveFromQuote, stayInput, tripUrl, type StayInput } from "../st/booking";
+import { stayPayUrl, checkoutInput, checkStayDates, createQuote, loadPricedListing, nightsFree, priceStay, reserveFromQuote, stayInput, tripUrl, type StayInput } from "../st/booking";
 import { NightsTakenError } from "../st/calendar";
 import { isOverlapError } from "../st/common";
 import { notifyStaff } from "../notify-staff";
@@ -359,7 +359,7 @@ export async function getTrip(token: string) {
       balanceCents: r.totalCents - r.paidCents,
       depositCents: r.depositCents,
       paymentState: r.paymentState,
-      paymentLinkUrl: r.paymentLinkUrl,
+      paymentLinkUrl: await stayPayUrl(r),
       paymentDueAt: r.paymentDueAt,
       includedTaxes: snap.quote?.includedTaxes ?? [],
     },

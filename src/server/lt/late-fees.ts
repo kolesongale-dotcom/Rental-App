@@ -15,6 +15,7 @@ import { ValidationError } from "../errors";
 import { refreshInvoice } from "./invoice-engine";
 import { WAIVE_REASON } from "@/lib/late-fee-labels";
 import { notifyStaff, notifyTenants } from "../notify-staff";
+import { payUrlFor } from "../payment-page";
 
 /**
  * Late fees on long-term rent (D-073). The owner sets a company rule (none, a flat amount, or a
@@ -250,7 +251,7 @@ export async function chargeLateFees(now = new Date()) {
           dueDate: formatISODate(due),
           fee: formatCents(fee),
           balance,
-          payUrl: inv.paymentLinkUrl,
+          payUrl: await payUrlFor(c.id, inv.paymentLinkUrl, { ref: inv.number }),
         });
         const key = `${inv.id}:late_fee:${t.tenantId}`;
         const claimed = await db.$executeRaw`

@@ -21,6 +21,7 @@ import { onStayClosed, onStayConfirmed, sweepStayOps } from "./stay-ops";
 import { optText, wholeNumber } from "./common";
 import { notifyCancelled } from "./stay-notices";
 import { notifyStaff } from "../notify-staff";
+import { hasPaymentPage, paymentPageUrl } from "../payment-page";
 
 /**
  * Quotes and reservations, shared by staff bookings and the guest site. Adapted from
@@ -394,12 +395,22 @@ export async function reserveForOperator(
 
 // ───────────────────────── Guest emails ─────────────────────────
 
+/**
+ * D-086: where a guest pays. The shared Payment page when the company has one (the owner wants
+ * no per-listing links), else a link copied from an older listing, else nothing ("we'll be in touch").
+ */
+export async function stayPayUrl(r: { companyId: string; confirmationCode: string; totalCents: number; paidCents: number; paymentLinkUrl: string | null }) {
+  if (await hasPaymentPage(r.companyId)) return paymentPageUrl({ ref: r.confirmationCode, amountCents: r.totalCents - r.paidCents });
+  return r.paymentLinkUrl;
+}
+
 async function emailContext(reservationId: string) {
   const r = await db.reservation.findUniqueOrThrow({
     where: { id: reservationId },
     include: { guest: true, listing: { select: { title: true, checkInTime: true, checkOutTime: true } }, company: { select: { name: true, guestSiteName: true, phone: true, email: true } } },
   });
   const site = r.company.guestSiteName || r.company.name;
+  const payUrl = await stayPayUrl(r);
   const sign = [site, r.company.phone, r.company.email].filter(Boolean).join(" · ");
   const dates = formatRange(fromDb(r.checkIn), fromDb(r.checkOut));
   const details: [string, string][] = [
@@ -411,7 +422,7 @@ async function emailContext(reservationId: string) {
     ["Guests", `${r.adults + r.children}${r.pets ? ` + ${r.pets} pet${r.pets === 1 ? "" : "s"}` : ""}`],
     ["Total", formatCents(r.totalCents)],
   ];
-  return { r, site, sign, details, dates };
+  return { r, site, sign, details, dates, payUrl };
 }
 
 const dueText = (d: Date | null, tz = "America/New_York") =>
@@ -424,11 +435,11 @@ function releaseLine(at: Date | null) {
 }
 
 export async function sendBookingEmail(reservationId: string) {
-  const { r, site, sign, details } = await emailContext(reservationId);
+  const { r, site, sign, details, payUrl } = await emailContext(reservationId);
   const confirmed = r.status === "confirmed";
   const due = dueText(r.paymentDueAt);
   const lines = confirmed
-    ? [`Your stay at ${r.listing.title} is booked. Thank you!`, `Please pay ${formatCents(r.totalCents)}${due ? ` by ${due}` : ""}.${r.paymentLinkUrl ? " Use the button below." : " We'll be in touch about how to pay."}`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."]
+    ? [`Your stay at ${r.listing.title} is booked. Thank you!`, `Please pay ${formatCents(r.totalCents)}${due ? ` by ${due}` : ""}.${payUrl ? " Use the button below." : " We'll be in touch about how to pay."}`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."]
     : [`We got your request to stay at ${r.listing.title}. Your dates are held, and we'll reply within 72 hours.`, "You don't need to pay anything now. Once we accept, we'll arrange payment with you."];
   return sendMail(
     stayEmail({
@@ -438,7 +449,7 @@ export async function sendBookingEmail(reservationId: string) {
       firstName: r.guest.firstName,
       lines,
       details,
-      payUrl: confirmed ? r.paymentLinkUrl : null,
+      payUrl: confirmed ? payUrl : null,
       tripUrl: tripUrl(r.id),
       sign: sign || site,
     }),
@@ -447,11 +458,11 @@ export async function sendBookingEmail(reservationId: string) {
 }
 
 export async function sendStatusEmail(reservationId: string, kind: "approved" | "declined" | "cancelled" | "payment_reminder" | "host_message") {
-  const { r, site, sign, details } = await emailContext(reservationId);
+  const { r, site, sign, details, payUrl } = await emailContext(reservationId);
   const due = dueText(r.paymentDueAt);
   const owed = formatCents(r.totalCents - r.paidCents);
   const copy = {
-    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted. The total is ${formatCents(r.totalCents)}.`, r.paymentLinkUrl ? `Please pay ${owed}${due ? ` by ${due}` : ""}.` : `We'll be in touch about how to pay${due ? ` (by ${due})` : ""}.`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."], pay: true },
+    approved: { subject: `Accepted: ${r.listing.title}`, lines: [`Good news: your request to stay at ${r.listing.title} was accepted. The total is ${formatCents(r.totalCents)}.`, payUrl ? `Please pay ${owed}${due ? ` by ${due}` : ""}.` : `We'll be in touch about how to pay${due ? ` (by ${due})` : ""}.`, ...releaseLine(r.releaseUnpaidAt), "Please read and sign your rental agreement on your trip page before you arrive."], pay: true },
     declined: { subject: `Request not accepted: ${r.listing.title}`, lines: [`Sorry, the host couldn't accept your request for these dates. You haven't been charged.`], pay: false },
     cancelled: { subject: `Cancelled: ${r.listing.title}`, lines: [`Your reservation ${r.confirmationCode} was cancelled.${r.cancelReason ? ` Reason: ${r.cancelReason}` : ""}`, "If you paid anything, the host will contact you about a refund under the cancellation policy."], pay: false },
     payment_reminder: { subject: `Payment reminder: ${r.listing.title}`, lines: [`We haven't recorded your payment yet. ${owed} is still due${due ? ` (it was due ${due})` : ""}.`, ...(r.paidCents === 0 ? releaseLine(r.releaseUnpaidAt) : []), "If you've already paid, thank you, and please ignore this message."], pay: true },
@@ -465,7 +476,7 @@ export async function sendStatusEmail(reservationId: string, kind: "approved" | 
       firstName: r.guest.firstName,
       lines: copy.lines,
       details: kind === "host_message" ? details.slice(0, 3) : details,
-      payUrl: copy.pay ? r.paymentLinkUrl : null,
+      payUrl: copy.pay ? payUrl : null,
       tripUrl: tripUrl(r.id),
       sign: sign || site,
     }),
