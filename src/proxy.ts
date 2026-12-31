@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Optimistic gate only: sends visitors without a staff cookie to /login, and
+ * Optimistic gate only: shows visitors without a staff cookie the welcome page
+ * at "/" (D-090) and sends them to /login from staff pages, and sends
  * portal visitors without a tenant cookie to /portal/login.
  * Real checks (session validity, permission, property access) run on the
  * server in every layout, page, action and route handler.
@@ -22,8 +23,12 @@ export function proxy(request: NextRequest) {
   }
   if (isStaffPage && !request.cookies.has("rp_staff")) {
     const url = request.nextUrl.clone();
+    if (pathname === "/") {
+      url.pathname = "/welcome";
+      return NextResponse.rewrite(url);
+    }
     url.pathname = "/login";
-    url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + search)}`;
+    url.search = `?next=${encodeURIComponent(pathname + search)}`;
     return NextResponse.redirect(url);
   }
   return NextResponse.next();

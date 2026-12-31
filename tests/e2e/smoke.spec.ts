@@ -15,6 +15,24 @@ test("signed-out visitors are sent to log in", async ({ page }) => {
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Fusers/);
 });
 
+test("welcome page: staff and tenants each get their own sign-in @phone", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome to");
+  await page.getByRole("link", { name: /Sign in as Tenant/ }).click();
+  await expect(page).toHaveURL("/portal/login");
+  await expect(page.getByRole("heading", { name: "Tenant Portal" })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in as Staff" }).click();
+  await expect(page).toHaveURL("/login");
+  await page.getByRole("link", { name: "Rentals", exact: true }).click();
+  await expect(page).toHaveURL("/welcome");
+  await page.getByRole("link", { name: /Sign in as Staff/ }).click();
+  await expect(page).toHaveURL("/login");
+  await page.goto("/");
+  await page.getByRole("link", { name: "See our rentals" }).click();
+  await expect(page).toHaveURL("/stay");
+});
+
 test("wrong password shows an error", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email address").fill("owner@example.com");

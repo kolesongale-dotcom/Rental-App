@@ -61,6 +61,9 @@ export function LoginForm({ next, status }: { next: string; status?: string }) {
           <SubmitButton className="mt-4">Log in</SubmitButton>
         </div>
       </form>
+      <p className="text-center text-sm text-muted-foreground">
+        Are you a tenant? <TextLink href="/portal/login" className="tap">Sign in as Tenant</TextLink>
+      </p>
       {status && <div className="text-center text-sm font-medium text-green-600 dark:text-green-400" role="status">{status}</div>}
     </>
   );

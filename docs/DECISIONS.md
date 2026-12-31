@@ -531,3 +531,5 @@ The listing form and rate plans confused the owner. The guest site should look l
 - **Touch:** controls are at least 44px and text boxes use 16px text (smaller makes iPhones zoom in) on phones and any touch screen. Small links keep their look, but take taps from a little way around them (`tap` in `globals.css`).
 - **The breadcrumb is hidden on phones** when the page has its own title or back link.
 - The month calendar still scrolls sideways inside its box on phones and small tablets; it opens at today.
+
+**D-090 · A welcome page before signing in (owner, 2026-12-31).** Signed-out visitors to "/" choose Sign in as Staff or Sign in as Tenant, with a link to the guest booking site. Before, "/" went straight to the staff sign-in, which refuses tenants without saying why. The two sign-in pages also link to each other. Links to a staff page still go to the staff sign-in, then on to that page.

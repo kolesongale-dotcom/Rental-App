@@ -9,7 +9,7 @@ export function AuthLayout({ title, description, children }: { title: string; de
       <div className="w-full max-w-sm">
         <div className="flex flex-col gap-8">
           <div className="flex flex-col items-center gap-4">
-            <Link href="/login" className="flex flex-col items-center gap-2 font-medium">
+            <Link href="/welcome" className="flex flex-col items-center gap-2 font-medium">
               <AppLogo />
             </Link>
             <div className="space-y-2 text-center">
