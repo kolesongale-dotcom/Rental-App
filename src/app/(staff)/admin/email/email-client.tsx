@@ -12,7 +12,7 @@ import { StField, TextArea, TextInput } from "@/components/st/form";
 import { EmptyRow } from "@/components/st/ui";
 import { Spinner } from "@/components/ui/spinner";
 import type { EmailOverview } from "@/server/email-admin";
-import { discardHeldAction, sendAllHeldAction, sendHeldAction, sendTestEmailAction } from "../email-actions";
+import { disconnectGmailAction, discardHeldAction, sendAllHeldAction, sendHeldAction, sendTestEmailAction } from "../email-actions";
 
 export function TestEmailButton() {
   const { submit, pending } = useSubmit();
@@ -23,10 +23,32 @@ export function TestEmailButton() {
   );
 }
 
+export function DisconnectGmailButton({ address }: { address: string }) {
+  const [open, setOpen] = useState(false);
+  const { submit, pending } = useSubmit(() => setOpen(false));
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+        Disconnect
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Disconnect Gmail?"
+        description={`The app stops sending from ${address}. Until you connect an account again, nobody gets email, including password resets.`}
+        confirmLabel="Disconnect"
+        destructive
+        pending={pending}
+        onConfirm={() => submit(() => disconnectGmailAction())}
+      />
+    </>
+  );
+}
+
 const code = "rounded bg-muted px-1 py-0.5 font-mono text-xs";
 
 /** Setup help lives in a pop-up, not on the page. */
-export function SetupHelpButton() {
+export function SetupHelpButton({ redirectUri }: { redirectUri: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -37,7 +59,7 @@ export function SetupHelpButton() {
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>How to set up email</DialogTitle>
-            <DialogDescription>Email settings live in the server&apos;s environment, not in the app, so passwords are never stored in the database.</DialogDescription>
+            <DialogDescription>Email settings live in the server&apos;s environment, not in the app, so passwords are never stored in the database. A connected Gmail account is the one exception: its Google access is stored encrypted.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-sm leading-6">
             <section>
@@ -47,7 +69,26 @@ export function SetupHelpButton() {
               </p>
             </section>
             <section>
-              <h3 className="font-medium">Option 1: Resend (recommended)</h3>
+              <h3 className="font-medium">Option 1: Gmail (no domain needed)</h3>
+              <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                <li>Create a Gmail account for the rentals. Do the next steps signed in to Google as that account only.</li>
+                <li>
+                  Open <span className="break-all">console.cloud.google.com/auth/overview/personal</span>. This &ldquo;Personal&rdquo; setup lets only that one account be used.
+                </li>
+                <li>
+                  Create a new project, choose Web application, and add this authorized redirect URI: <code className={`${code} break-all`}>{redirectUri}</code>
+                </li>
+                <li>Copy the client ID and client secret. Google shows the secret only once.</li>
+                <li>In the same project, search for &ldquo;Gmail API&rdquo; and enable it.</li>
+                <li>
+                  Set <code className={code}>MAIL_DRIVER=gmail</code>, <code className={code}>GOOGLE_CLIENT_ID</code> and <code className={code}>GOOGLE_CLIENT_SECRET</code>.
+                </li>
+                <li>Come back here and press Connect Gmail, then Send Test Email.</li>
+              </ol>
+              <p className="mt-1 text-muted-foreground">A free Gmail account can send to about 500 people a day. Changing its password ends the connection: come back here and connect again.</p>
+            </section>
+            <section>
+              <h3 className="font-medium">Option 2: Resend (your own domain)</h3>
               <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
                 <li>Create a free account at resend.com.</li>
                 <li>Add your domain and copy the DNS records it shows into your domain registrar. This lets your email reach inboxes instead of spam.</li>
@@ -59,14 +100,14 @@ export function SetupHelpButton() {
               <p className="mt-1 text-muted-foreground">Resend works over the web, so it also works on hosts that block email ports.</p>
             </section>
             <section>
-              <h3 className="font-medium">Option 2: An email account you already have (SMTP)</h3>
+              <h3 className="font-medium">Option 3: An email account you already have (SMTP)</h3>
               <p className="text-muted-foreground">
                 Set <code className={code}>MAIL_DRIVER=smtp</code>, <code className={code}>SMTP_HOST</code>, <code className={code}>SMTP_PORT</code> (usually 587), <code className={code}>SMTP_USER</code>, <code className={code}>SMTP_PASSWORD</code>, and <code className={code}>MAIL_FROM</code> with the same address as the account.
               </p>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                 <li>Gmail: host smtp.gmail.com; turn on 2-Step Verification and use an app password.</li>
-                <li>Outlook.com and Hotmail: host smtp-mail.outlook.com. Microsoft often refuses password sign-in for apps; if the test fails, use Resend.</li>
-                <li>Railway blocks outgoing email ports on some plans. Use Resend there.</li>
+                <li>Outlook.com and Hotmail: host smtp-mail.outlook.com. Microsoft often refuses password sign-in for apps; if the test fails, use Gmail or Resend.</li>
+                <li>Railway blocks outgoing email ports on some plans. Use Gmail or Resend there.</li>
               </ul>
             </section>
             <section>

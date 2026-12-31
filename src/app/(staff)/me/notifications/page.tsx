@@ -15,7 +15,7 @@ export default async function NotificationsPage() {
   const items = (Object.keys(STAFF_NOTICES) as (keyof typeof STAFF_NOTICES)[])
     .filter((k) => STAFF_NOTICES[k].permissions.some((p) => ctx.permissions.has(p)))
     .map((k) => ({ key: k, title: STAFF_NOTICES[k].title, hint: STAFF_NOTICES[k].hint, on: u.emailNotices.includes(k), emailable: STAFF_NOTICES[k].emailable !== false }));
-  const connected = emailConnected();
+  const connected = await emailConnected();
   return (
     <div className="space-y-6">
       <Heading

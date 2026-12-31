@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { sendMail } from "@/lib/mail";
+import { canSendNow, sendMail } from "@/lib/mail";
 import { staffNoticeEmail, tenantNoticeEmail } from "@/lib/mail/templates";
 import { canProperty, resolveScope } from "@/lib/permissions/authorize";
 import type { StaffNotice } from "@/generated/prisma/client";
@@ -37,7 +37,7 @@ export const STAFF_NOTICES: Record<StaffNotice, NoticeInfo> = {
 export const NOTICE_LABELS = STAFF_NOTICES;
 
 /** Staff emails go out only when a real email service is set up (the test driver counts). */
-export const emailConnected = () => env().MAIL_DRIVER !== "log";
+export const emailConnected = async () => env().MAIL_DRIVER !== "log" && (await canSendNow());
 
 type Recipient = { id: string; email: string; name: string; emailNotices: StaffNotice[]; canSee: (propertyId: string) => boolean; has: (permission: string) => boolean };
 
@@ -77,7 +77,7 @@ export type StaffNoticeInput = {
 
 /** Give one staff member a notice, and email it if they asked for that kind. False if they already had it. */
 export async function deliverStaffNotice(u: Pick<Recipient, "id" | "email" | "name" | "emailNotices">, n: StaffNoticeInput) {
-  const wantsEmail = STAFF_NOTICES[n.kind].emailable !== false && u.emailNotices.includes(n.kind) && emailConnected();
+  const wantsEmail = STAFF_NOTICES[n.kind].emailable !== false && u.emailNotices.includes(n.kind) && (await emailConnected());
   let id: string;
   try {
     id = (

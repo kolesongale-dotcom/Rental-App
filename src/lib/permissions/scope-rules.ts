@@ -163,6 +163,7 @@ export const GLOBAL_MODELS = [
   "PropertyAccess",
   "AuditLog",
   "OutboundEmail",
+  "GmailConnection",
   "Counter",
   // Tenant portal sign-in: only the portal auth code touches these (src/server/portal/auth.ts).
   "TenantAccount",

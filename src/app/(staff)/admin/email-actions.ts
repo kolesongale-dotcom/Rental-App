@@ -7,7 +7,7 @@ import { UnauthenticatedError } from "@/lib/permissions/context";
 import { requestMeta } from "@/lib/request";
 import { toFormState } from "@/server/action-result";
 import type { FormState } from "@/server/validation";
-import { discardHeld, sendAllHeld, sendHeld, sendTestEmail } from "@/server/email-admin";
+import { disconnectGmailAccount, discardHeld, sendAllHeld, sendHeld, sendTestEmail } from "@/server/email-admin";
 
 const id = z.string().min(1).max(50);
 
@@ -20,6 +20,8 @@ async function run(fn: (s: { ctx: NonNullable<Awaited<ReturnType<typeof getStaff
     revalidatePath("/admin/email");
     return { ok: true, message };
   } catch (e) {
+    // A failed send may have found that Gmail stopped working: show that right away.
+    revalidatePath("/admin/email");
     return toFormState(e);
   }
 }
@@ -28,6 +30,13 @@ export async function sendTestEmailAction() {
   return run(async ({ ctx, ip }) => {
     const r = await sendTestEmail(ctx, ip);
     return r.sendsForReal ? `Test email sent to ${r.to}. Check that inbox (and the spam folder).` : "Test email written to the server log. Set up email to send it for real.";
+  });
+}
+
+export async function disconnectGmailAction() {
+  return run(async ({ ctx, ip }) => {
+    await disconnectGmailAccount(ctx, ip);
+    return "Gmail disconnected. No email goes out until you connect an account.";
   });
 }
 

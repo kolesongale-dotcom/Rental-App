@@ -77,6 +77,7 @@ model Company {
   propertyTasks        PropertyTask[]
   agreementTemplates   AgreementTemplate[]
   outboundEmails       OutboundEmail[]
+  gmailConnection      GmailConnection[]
   reservations         Reservation[]
   stayPayments         StayPayment[]
   conversations        Conversation[]
@@ -686,6 +687,21 @@ enum EmailStatus {
   failed
   held // in the Outbox, waiting for staff (D-077)
   discarded
+}
+
+/// D-087: the one Gmail account the app sends from (MAIL_DRIVER=gmail). A database check keeps it to one row.
+model GmailConnection {
+  id              String    @id @default("gmail")
+  companyId       String
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  address         String
+  /// AES-256-GCM, with a key derived from SESSION_SECRET. Never shown or logged.
+  refreshTokenEnc String
+  connectedById   String?
+  connectedAt     DateTime  @default(now())
+  /// Set when Google stops accepting the connection; cleared by the next email that goes out.
+  failedAt        DateTime?
+  lastError       String?
 }
 
 model OutboundEmail {

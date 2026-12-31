@@ -504,3 +504,13 @@ The listing form and rate plans confused the owner. The guest site should look l
 - **Precedence:**
   - For a lease, its own payment link (D-039) still wins, because staff set it on purpose for that lease; blank means the Payment page.
   - For a stay, the Payment page wins over a link copied from an old listing, because the owner wants no per-listing links.
+
+## Email from Gmail (2026-12-30)
+
+**D-087 · The app can send from a connected Gmail account (owner).** The owner has no domain, which Resend needs, and chose a free Gmail account for the rentals, with replies going to their usual inbox (`MAIL_REPLY_TO`).
+- **`MAIL_DRIVER=gmail`** sends through Gmail's API over HTTPS, so Railway's block on email ports doesn't matter. The Google client ID and secret stay in the environment (D-077).
+- **Connect Gmail** in Admin → Email (settings.manage) uses Google's sign-in, with a one-time state and PKCE. The app asks only to send and to know the address; it can't read the mailbox.
+- **One change to D-077's "never stores" rule:** Google's refresh token has to be stored, in `GmailConnection`. It is encrypted (AES-256-GCM, key derived from `SESSION_SECRET`), and never shown or logged. There is one connection for the whole app, as with the other drivers.
+- **When Google refuses the connection** (password changed, access removed), it is marked broken: a red warning in Admin → Email and one in-app notice to staff. Reconnecting, or an email that goes out, clears it. A temporary error fails only that email.
+- **While it isn't working**, emails held in the Outbox can't be sent, so their text isn't lost, and staff notices stay in the app. Other emails are recorded as failed and are not retried.
+- `smtp` and `resend` are unchanged; moving to Resend later is only a change of variables.

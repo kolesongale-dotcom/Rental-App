@@ -2,7 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
-import { discardHeldMail, mailSetup, sendHeldMail, sendMail } from "@/lib/mail";
+import { canSendNow, discardHeldMail, mailSetup, sendHeldMail, sendMail } from "@/lib/mail";
+import { disconnectGmail, gmailRedirectUri } from "@/lib/mail/gmail";
 import { authorize } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { ValidationError } from "./errors";
@@ -13,7 +14,8 @@ import { ValidationError } from "./errors";
  */
 export async function emailOverview(ctx: StaffContext) {
   authorize(ctx, "settings.manage");
-  const [held, recent, company] = await Promise.all([
+  const [setup, held, recent, company] = await Promise.all([
+    mailSetup(),
     db.outboundEmail.findMany({
       where: { companyId: ctx.companyId, status: "held" },
       orderBy: { createdAt: "asc" },
@@ -29,7 +31,8 @@ export async function emailOverview(ctx: StaffContext) {
     db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { reviewReminders: true } }),
   ]);
   return {
-    setup: mailSetup(),
+    setup,
+    gmailRedirectUri: gmailRedirectUri(),
     reviewReminders: company.reviewReminders,
     me: ctx.email,
     held: held.map((h) => ({ ...h, text: h.heldText ?? "", createdAt: h.createdAt.toISOString() })),
@@ -41,7 +44,7 @@ export type EmailOverview = Awaited<ReturnType<typeof emailOverview>>;
 /** Send a test email to the signed-in person, and say what happened. */
 export async function sendTestEmail(ctx: StaffContext, ip?: string) {
   authorize(ctx, "settings.manage");
-  const setup = mailSetup();
+  const setup = await mailSetup();
   const subject = "Test email from Rentals";
   const text = `This is a test email sent from Admin → Email.\n\nIf you can read this, email is working (sent with "${setup.driver}").\n`;
   const ok = await sendMail({ to: ctx.email, subject, template: "test", text, html: `<p>${text.replace(/\n\n/g, "</p><p>").replace(/\n/g, "")}</p>` }, { companyId: ctx.companyId });
@@ -56,6 +59,19 @@ export async function sendTestEmail(ctx: StaffContext, ip?: string) {
   };
 }
 
+/** Stop sending from the connected Gmail account (D-087). */
+export async function disconnectGmailAccount(ctx: StaffContext, ip?: string) {
+  authorize(ctx, "settings.manage");
+  const address = await disconnectGmail(ctx.companyId);
+  if (!address) throw new NotFoundError();
+  await audit({ action: "email.gmail_disconnect", actorId: ctx.userId, companyId: ctx.companyId, meta: { address }, ip });
+}
+
+/** A held email's text is kept only until a send is tried, so don't try one that can't work. */
+async function requireSending() {
+  if (!(await canSendNow())) throw new ValidationError("Gmail isn't connected, so nothing was sent. Connect it above, then try again.");
+}
+
 export const heldEditInput = z
   .object({
     subject: z.string().trim().min(1, "Enter a subject.").max(200, "Keep the subject under 200 characters."),
@@ -68,6 +84,7 @@ export const heldEditInput = z
 export async function sendHeld(ctx: StaffContext, id: string, input: z.input<typeof heldEditInput>, ip?: string) {
   authorize(ctx, "settings.manage");
   const d = heldEditInput.parse(input);
+  await requireSending();
   const ok = await sendHeldMail(id, ctx.companyId, ctx.userId, d.edited ? { subject: d.subject, text: d.text } : undefined);
   if (ok === null) throw new NotFoundError();
   await audit({ action: "email.outbox_send", actorId: ctx.userId, companyId: ctx.companyId, targetType: "OutboundEmail", targetId: id, meta: { edited: d.edited, ok }, ip });
@@ -77,6 +94,7 @@ export async function sendHeld(ctx: StaffContext, id: string, input: z.input<typ
 /** Send everything waiting, as it is. */
 export async function sendAllHeld(ctx: StaffContext, ip?: string) {
   authorize(ctx, "settings.manage");
+  await requireSending();
   const rows = await db.outboundEmail.findMany({ where: { companyId: ctx.companyId, status: "held" }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 200 });
   let sent = 0;
   let failed = 0;

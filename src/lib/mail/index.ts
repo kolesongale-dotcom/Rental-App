@@ -2,6 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { gmailDriver, gmailStatus } from "./gmail";
 
 export type MailMessage = { to: string; subject: string; text: string; html: string; template: string };
 
@@ -71,6 +72,8 @@ function driver(): MailDriver {
       return smtpDriver();
     case "resend":
       return resendDriver;
+    case "gmail":
+      return gmailDriver;
     case "memory":
       return memoryDriver;
     default:
@@ -227,18 +230,27 @@ function plainHtml(text: string) {
   return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;padding:24px">${paras.join("")}</body></html>`;
 }
 
+/** False only when mail can't go out right now, so nothing is tried (and lost) needlessly. */
+export async function canSendNow() {
+  return env().MAIL_DRIVER !== "gmail" || !!(await gmailStatus()).working;
+}
+
 /** What the Admin → Email page shows: never a secret. */
-export function mailSetup() {
+export async function mailSetup() {
   const e = env();
+  const gmail = e.MAIL_DRIVER === "gmail" ? await gmailStatus() : null;
   const missing: string[] = [];
   if (e.MAIL_DRIVER === "smtp" && !e.SMTP_HOST) missing.push("SMTP_HOST");
   if (e.MAIL_DRIVER === "smtp" && e.SMTP_USER && !e.SMTP_PASSWORD) missing.push("SMTP_PASSWORD");
   if (e.MAIL_DRIVER === "resend" && !e.RESEND_API_KEY) missing.push("RESEND_API_KEY");
+  if (e.MAIL_DRIVER === "gmail" && !e.GOOGLE_CLIENT_ID) missing.push("GOOGLE_CLIENT_ID");
+  if (e.MAIL_DRIVER === "gmail" && !e.GOOGLE_CLIENT_SECRET) missing.push("GOOGLE_CLIENT_SECRET");
   if (/example\.com/i.test(e.MAIL_FROM) && (e.MAIL_DRIVER === "smtp" || e.MAIL_DRIVER === "resend")) missing.push("MAIL_FROM");
   return {
     driver: e.MAIL_DRIVER,
-    sendsForReal: e.MAIL_DRIVER === "smtp" || e.MAIL_DRIVER === "resend",
-    from: e.MAIL_FROM,
+    sendsForReal: e.MAIL_DRIVER === "smtp" || e.MAIL_DRIVER === "resend" || !!gmail?.working,
+    from: gmail ? (gmail.from ?? "Not connected yet") : e.MAIL_FROM,
+    gmail,
     replyTo: e.MAIL_REPLY_TO || null,
     smtpHost: e.MAIL_DRIVER === "smtp" ? (e.SMTP_HOST ?? null) : null,
     missing,
