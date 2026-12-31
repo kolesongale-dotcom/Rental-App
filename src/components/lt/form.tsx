@@ -25,7 +25,10 @@ export function useSubmit(onOk?: (r: FormState) => void, { quiet = false }: { qu
       const r = await call();
       if (r.ok) {
         setErrors({});
-        if (!quiet) toast.success(r.message ?? "Saved.");
+        if (!quiet) {
+          if (r.warn) toast.warning(r.message, { duration: 12_000 });
+          else toast.success(r.message ?? "Saved.");
+        }
         onOk?.(r);
         router.refresh();
       } else {

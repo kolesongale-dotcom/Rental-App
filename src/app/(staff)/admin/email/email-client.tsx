@@ -123,9 +123,11 @@ export function SetupHelpButton({ redirectUri }: { redirectUri: string }) {
   );
 }
 
-type Held = EmailOverview["held"][number];
+type Held = EmailOverview["failed"][number];
 
+/** A held email, or one that failed (it has an `error`) and can be sent again. */
 function HeldRow({ e }: { e: Held }) {
+  const failed = e.error !== null;
   const [open, setOpen] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [v, setV] = useState({ subject: e.subject, text: e.text });
@@ -138,18 +140,19 @@ function HeldRow({ e }: { e: Held }) {
         <p className="truncate text-xs text-muted-foreground">
           To {e.to} · {formatDateTime(e.createdAt)}
         </p>
+        {failed && <p className="text-xs text-destructive">{e.error}</p>}
       </div>
       <div className="flex gap-2">
         <Button size="sm" variant="outline" onClick={() => { setV({ subject: e.subject, text: e.text }); setOpen(true); }}>
-          Review
+          {failed ? "Send Again" : "Review"}
         </Button>
       </div>
       {open && (
         <FormDialog
           open
           onClose={() => setOpen(false)}
-          title="Review email"
-          description={`To ${e.to}. Change anything you like, then send it.`}
+          title={failed ? "Send this email again" : "Review email"}
+          description={failed ? `To ${e.to}. It was written on ${formatDateTime(e.createdAt)}, so check the dates and amounts are still right.` : `To ${e.to}. Change anything you like, then send it.`}
           submitLabel={edited ? "Send Edited Email" : "Send"}
           pending={pending}
           formError={errors.form}
@@ -172,7 +175,7 @@ function HeldRow({ e }: { e: Held }) {
         open={discard}
         onOpenChange={setDiscard}
         title="Discard this email?"
-        description={`It won't be sent to ${e.to}. The reminder won't be sent again automatically.`}
+        description={`It won't be sent to ${e.to}. ${failed ? "You can't send it again from here after that." : "The reminder won't be sent again automatically."}`}
         confirmLabel="Discard"
         destructive
         pending={pending}

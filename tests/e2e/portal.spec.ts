@@ -41,8 +41,9 @@ test("invite a tenant, who sets up the portal, reports a payment and requests a 
   await page.goto(`/lt/tenants/${tenantId}`);
   await page.getByRole("button", { name: "Send Portal Invite" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Send Invite" }).click();
-  await expect(page.getByText("Portal invite sent.")).toBeVisible();
-  await expect(page.getByText("Invite sent, not set up yet")).toBeVisible();
+  await expect(page.getByText("The invite email didn't go out.")).toBeVisible();
+  // The test server only logs email, and the page says so.
+  await expect(page.getByText("Invite not sent")).toBeVisible();
 
   // A staff session never opens the portal.
   await page.goto("/portal");

@@ -5,6 +5,7 @@ import { authorize } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
+import { reallySent } from "@/lib/mail";
 import { fromDb } from "@/lib/dates";
 import { isActiveStatus, type ReservationStatusValue } from "@/lib/stays/reservation";
 import { companyToday } from "../company";
@@ -163,7 +164,7 @@ export async function sendHostMessage(ctx: StaffContext, conversationId: string,
     await tx.conversation.update({ where: { id: c.id }, data: { lastMessageAt: now, staffReadAt: now } });
     await audit({ action: "message.send", actorId: ctx.userId, companyId: ctx.companyId, targetType: "Conversation", targetId: c.id, propertyId: c.propertyId, ip }, tx);
   });
-  await sendStatusEmail(c.reservationId, "host_message").catch(() => undefined);
+  return { emailed: reallySent(await sendStatusEmail(c.reservationId, "host_message").catch(() => false)) };
 }
 
 export async function unreadCount(ctx: StaffContext) {

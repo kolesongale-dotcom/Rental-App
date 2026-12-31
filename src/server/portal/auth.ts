@@ -7,7 +7,7 @@ import { createTenantSession } from "@/lib/auth/tenant-session";
 import { hashToken, newToken } from "@/lib/auth/tokens";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { sendMail } from "@/lib/mail";
+import { reallySent, sendMail } from "@/lib/mail";
 import { resetEmail, tenantInviteEmail } from "@/lib/mail/templates";
 import { authorize } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
@@ -35,9 +35,12 @@ async function scopedTenant(ctx: StaffContext, tenantId: string) {
 export async function portalAccess(ctx: StaffContext, tenantId: string) {
   const t = await scopedTenant(ctx, tenantId);
   const a = t.portalAccount;
+  // The latest invite's email (a few seconds' slack: the two times come from different clocks).
+  const mail = a?.status === "invited" ? await db.outboundEmail.findFirst({ where: { to: a.email, template: "tenant_portal_invite", createdAt: { gte: new Date(a.invitedAt.getTime() - 5_000) } }, orderBy: { createdAt: "desc" }, select: { status: true, driver: true } }) : null;
+  const inviteFailed = !!mail && (mail.status === "failed" || mail.driver === "log");
   return a
-    ? { status: a.status, email: a.email, invitedAt: a.invitedAt.toISOString(), activatedAt: a.activatedAt?.toISOString() ?? null, lastLoginAt: a.lastLoginAt?.toISOString() ?? null }
-    : { status: "none" as const, email: t.email, invitedAt: null, activatedAt: null, lastLoginAt: null };
+    ? { inviteFailed, status: a.status, email: a.email, invitedAt: a.invitedAt.toISOString(), activatedAt: a.activatedAt?.toISOString() ?? null, lastLoginAt: a.lastLoginAt?.toISOString() ?? null }
+    : { inviteFailed, status: "none" as const, email: t.email, invitedAt: null, activatedAt: null, lastLoginAt: null };
 }
 
 export type PortalAccess = Awaited<ReturnType<typeof portalAccess>>;
@@ -68,9 +71,10 @@ export async function inviteToPortal(ctx: StaffContext, tenantId: string, ip?: s
     await tx.tenantSession.deleteMany({ where: { accountId: a.id } });
     return a;
   });
-  const sent = await sendMail(
+  const ok = await sendMail(
     tenantInviteEmail({ to: email, name: t.firstName, companyName: company.name, url: `${env().APP_URL}/portal/accept/${token}`, days: PORTAL_INVITE_DAYS }),
   );
+  const sent = reallySent(ok);
   await audit({ action: "tenants.portal_invite", actorId: ctx.userId, companyId: ctx.companyId, targetType: "tenant", targetId: t.id, meta: { email, accountId: account.id, sent }, ip });
   return { email, sent };
 }

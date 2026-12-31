@@ -30,6 +30,8 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
 
 export type FormState = {
   ok?: boolean;
+  /** Saved, but something needs attention (e.g. the email didn't go out): shown as a warning. */
+  warn?: boolean;
   message?: string;
   errors?: Record<string, string>;
   values?: Record<string, string>;

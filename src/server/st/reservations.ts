@@ -5,6 +5,7 @@ import { authorize, can } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
+import { reallySent } from "@/lib/mail";
 import { fromDb, isISODate, toDb, type ISODate } from "@/lib/dates";
 import { PAYMENT_METHODS } from "@/lib/payments/allocate";
 import { allowedOps, attentionReasons, type ReservationOp, type ReservationStatusValue } from "@/lib/stays/reservation";
@@ -301,8 +302,9 @@ export async function changeReservation(ctx: StaffContext, id: string, input: z.
     await audit({ action: `reservation.${d.op}`, actorId: ctx.userId, companyId: ctx.companyId, targetType: "Reservation", targetId: id, propertyId: r.propertyId, meta: { code: r.confirmationCode, from: status, reason: d.reason, ...(newTotal !== null ? { totalCents: newTotal, wasCents: r.totalCents } : {}) }, ip }, tx);
   });
   const email = d.op === "approve" ? "approved" : d.op === "decline" ? "declined" : d.op === "cancel" && d.notifyGuest ? "cancelled" : null;
-  if (email) await sendStatusEmail(id, email).catch(() => undefined);
+  const emailed = email ? reallySent(await sendStatusEmail(id, email).catch(() => false)) : null;
   if (d.op === "cancel") await notifyCancelled(id, `Cancelled by ${ctx.name}. Reason: ${d.reason}`, ctx.userId);
+  return { emailed };
 }
 
 export async function updateReservationNotes(ctx: StaffContext, id: string, input: unknown, ip?: string) {

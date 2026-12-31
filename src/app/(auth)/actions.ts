@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requestMeta } from "@/lib/request";
 import { destroyCurrentSession, getStaffContext } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
+import { canSendNow } from "@/lib/mail";
 import { acceptInvitation, login, requestPasswordReset, resetPassword } from "@/server/auth";
 import { emailSchema, fieldErrors, newPasswordSchema, type FormState } from "@/server/validation";
 
@@ -57,6 +58,8 @@ export async function logoutAction() {
 export async function forgotPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = z.object({ email: emailSchema }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: { email: String(formData.get("email") ?? "") } };
+  // The same for every address, so it says nothing about who has an account.
+  if (!(await canSendNow())) return { errors: { email: "Email isn't working right now, so we can't send a link. Ask an owner or admin for help." } };
   const { ip } = await requestMeta();
   const { throttled } = await requestPasswordReset(parsed.data.email, ip);
   if (throttled) return { errors: { email: "Too many requests. Please wait a while and try again." } };

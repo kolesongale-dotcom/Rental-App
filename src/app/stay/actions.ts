@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requestMeta } from "@/lib/request";
 import { toFormState } from "@/server/action-result";
+import { canSendNow } from "@/lib/mail";
 import { findTrip, previewStay, requestQuote, reserve, sendGuestMessage, tripReservationId } from "@/server/stay/site";
 import { guestAccess, guestSignOut, saveTripToAccount } from "@/server/stay/accounts";
 import { getGuestAccount } from "@/lib/auth/guest-session";
@@ -109,6 +110,8 @@ export async function guestMessageAction(tripToken: string, input: unknown): Pro
 export async function findTripAction(input: unknown): Promise<FormState> {
   try {
     const { ip } = await requestMeta();
+    // The same for every code, so it says nothing about which ones exist.
+    if (!(await canSendNow())) return { errors: { form: "Email isn't working right now, so we can't send your link. Please contact us." } };
     await findTrip(plain.parse(input) as never, ip);
     return { ok: true, message: "Check your email." };
   } catch (e) {

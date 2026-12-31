@@ -5,7 +5,7 @@ import { authorize } from "@/lib/permissions/authorize";
 import { NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { scopedDb } from "@/lib/permissions/scoped";
 import { db } from "@/lib/db";
-import { holdMail, sendMail } from "@/lib/mail";
+import { holdMail, reallySent, sendMail } from "@/lib/mail";
 import { rentReminderEmail, type RentReminderKind } from "@/lib/mail/templates";
 import { addDays, formatISODate, formatRange, fromDb, toDb, todayIn } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -105,7 +105,7 @@ async function claimAndSend(
     await holdMail(mail, company.id, dedupeKey, copy);
     return { sent: true as const, delivered: true, held: true };
   }
-  const delivered = await sendMail(mail, { companyId: company.id, copy });
+  const delivered = await sendMail(mail, { companyId: company.id, copy, reminderKey: dedupeKey });
   if (delivered) await db.reminderLog.update({ where: { dedupeKey }, data: { delivered: true } });
   return { sent: true as const, delivered };
 }
@@ -192,8 +192,9 @@ export async function sendInvoiceReminder(ctx: StaffContext, invoiceId: string, 
     meta: { number: inv.number, kind, delivered: r.delivered },
     ip,
   });
-  if (!r.delivered) throw new ValidationError("The email could not be sent. Check the mail settings and try again tomorrow.");
-  return { to: results.filter((x) => x.sent).map((x) => x.to).join(", ") };
+  const went = results.filter((x) => x.sent && reallySent(!!x.delivered)).map((x) => x.to);
+  const failed = results.filter((x) => x.sent && !x.delivered).map((x) => x.to);
+  return { to: went.join(", "), failed: failed.join(", ") };
 }
 
 /** Reminder history for an invoice page. */

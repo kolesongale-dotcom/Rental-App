@@ -2,9 +2,13 @@
 
 ## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085) is done, all 6 steps. Multiple roles per user is deferred.
 
+### Truthful email messages and sending again (2026-12-31, D-088)
+- `src/lib/mail/index.ts` (`reallySent`, failed emails keep their text), Admin → Email → "Didn't go out", staff actions, migration `20261231120000_resend_failed_email`.
+- Checked: `tests/integration/email-failures.test.ts` (8), one more test in `booking-requests.test.ts`. The portal browser test was updated but not run.
+
 ### Email from Gmail (2026-12-30, D-087)
 - `src/lib/mail/gmail.ts`, `src/app/api/mail/google/` (connect, callback), Admin → Email (Connect, Change, Disconnect, warnings, help), migration `20261230120000_gmail_connection`. Setup steps are in `docs/DEPLOY-RAILWAY.md`.
-- Checked: `tests/integration/gmail.test.ts` (12, with Google faked), and Admin → Email in a browser on desktop and phone sizes. Not yet tried against the real Google.
+- Checked: `tests/integration/gmail.test.ts` (12, with Google faked), and Admin → Email in a browser on desktop and phone sizes. Connected on the live app by the owner on 2026-12-31; the test email arrived.
 - Known: 3 tests in `tests/integration/notifications.test.ts` fail on some calendar dates; this was so before this change.
 
 ### Booking redesign, step 6: one Payment page for tenants and guests (2026-12-08, D-086)

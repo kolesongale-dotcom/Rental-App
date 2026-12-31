@@ -43,6 +43,18 @@ async function run(message: string, fn: (s: Awaited<ReturnType<typeof session>>)
   }
 }
 
+/** For changes that also email the guest: what was saved, then whether the email really went. */
+async function runEmailing(done: string, sent: string, fn: (s: Awaited<ReturnType<typeof session>>) => Promise<{ id?: string; emailed: boolean | null }>): Promise<FormState> {
+  let emailed: boolean | null = null;
+  const r = await run(done, async (s) => {
+    const x = await fn(s);
+    emailed = x.emailed;
+    return x.id;
+  });
+  if (!r.ok || emailed === null) return r;
+  return emailed ? { ...r, message: `${done} ${sent}` } : { ...r, warn: true, message: `${done} The email to the guest didn't go out. It can be sent again from Admin → Email, or contact them another way.` };
+}
+
 const nullableId = id.nullable();
 
 // ── Listings ──
@@ -146,13 +158,13 @@ export async function operatorQuoteAction(input: unknown): Promise<FormState & {
 }
 
 export async function createReservationAction(input: unknown) {
-  return run("Reservation created.", async ({ ctx, ip }) => (await createReservation(ctx, plain.parse(input) as never, ip)).id);
+  return runEmailing("Reservation created.", "The guest was emailed.", ({ ctx, ip }) => createReservation(ctx, plain.parse(input) as never, ip));
 }
 
-const opMessages = { approve: "Request accepted. The guest was emailed.", decline: "Request declined. The guest was emailed.", check_in: "Checked in.", check_out: "Checked out.", no_show: "Marked as a no-show. The nights are open again.", cancel: "Reservation cancelled. The nights are open again." } as const;
+const opMessages = { approve: "Request accepted.", decline: "Request declined.", check_in: "Checked in.", check_out: "Checked out.", no_show: "Marked as a no-show. The nights are open again.", cancel: "Reservation cancelled. The nights are open again." } as const;
 export async function reservationOpAction(reservationId: string, input: { op: keyof typeof opMessages; reason?: string; notifyGuest?: boolean; total?: string }) {
   const op = z.enum(["approve", "decline", "check_in", "check_out", "no_show", "cancel"]).parse(input?.op);
-  return run(opMessages[op], ({ ctx, ip }) => changeReservation(ctx, id.parse(reservationId), plain.parse(input) as never, ip));
+  return runEmailing(opMessages[op], "The guest was emailed.", ({ ctx, ip }) => changeReservation(ctx, id.parse(reservationId), plain.parse(input) as never, ip));
 }
 
 export async function reservationNotesAction(reservationId: string, input: unknown) {
@@ -177,7 +189,7 @@ export async function updateGuestAction(guestId: string, input: unknown) {
 }
 
 export async function sendHostMessageAction(conversationId: string, input: unknown) {
-  return run("Message sent. The guest was emailed.", ({ ctx, ip }) => sendHostMessage(ctx, id.parse(conversationId), plain.parse(input) as never, ip));
+  return runEmailing("Message posted on their trip page.", "The guest was emailed.", ({ ctx, ip }) => sendHostMessage(ctx, id.parse(conversationId), plain.parse(input) as never, ip));
 }
 
 // ───────────────────────── Agreements, deposits, tasks ─────────────────────────

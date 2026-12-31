@@ -2,6 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import type { Prisma } from "@/generated/prisma/client";
 import { gmailDriver, gmailStatus } from "./gmail";
 
 export type MailMessage = { to: string; subject: string; text: string; html: string; template: string };
@@ -92,13 +93,14 @@ const copyColumns = (c?: MailCopy) => ({
 });
 
 /**
- * Send one email and record it in OutboundEmail (subject and status only,
- * never the body, because bodies carry one-time links).
+ * Send one email and record it in OutboundEmail: subject and status only, because bodies carry
+ * links. The body is kept only if a tenant or guest email fails, so staff can send it again (D-088).
+ * Emails without a company (sign-in links) never keep one.
  */
-export async function sendMail(message: MailMessage, opts: { companyId?: string | null; copy?: MailCopy } = {}): Promise<boolean> {
+export async function sendMail(message: MailMessage, opts: { companyId?: string | null; copy?: MailCopy; reminderKey?: string } = {}): Promise<boolean> {
   const d = driver();
   const row = await db.outboundEmail.create({
-    data: { companyId: opts.companyId ?? null, to: message.to, subject: message.subject, template: message.template, driver: d.name, ...copyColumns(opts.copy) },
+    data: { companyId: opts.companyId ?? null, reminderKey: opts.reminderKey ?? null, to: message.to, subject: message.subject, template: message.template, driver: d.name, ...copyColumns(opts.copy) },
   });
   const c = copyColumns(opts.copy);
   return deliver(row.id, message, undefined, { companyId: opts.companyId ?? null, tenantId: c.copyTenantId, reservationId: c.copyReservationId, href: c.copyHref });
@@ -148,18 +150,25 @@ async function saveCopy(c: Copy, message: MailMessage) {
   }
 }
 
+/** Staff notices are already under the bell, and a test can just be repeated. */
+const canResend = (template: string, companyId?: string | null) => !!companyId && template !== "test" && !template.startsWith("staff_");
+
+/** Whether an email really went out: the "log" driver only prints it on the server. */
+export const reallySent = (ok: boolean) => ok && env().MAIL_DRIVER !== "log";
+
 async function deliver(rowId: string, message: MailMessage, decidedById?: string, copy?: Copy): Promise<boolean> {
   const d = driver();
   const row = { id: rowId };
   try {
     await d.send(message, env().MAIL_FROM, env().MAIL_REPLY_TO || undefined);
-    await db.outboundEmail.update({ where: { id: row.id }, data: { status: "sent", sentAt: new Date(), driver: d.name, heldText: null, heldHtml: null, ...(decidedById ? { decidedById } : {}) } });
+    await db.outboundEmail.update({ where: { id: row.id }, data: { status: "sent", sentAt: new Date(), error: null, driver: d.name, heldText: null, heldHtml: null, ...(decidedById ? { decidedById } : {}) } });
     if (copy) await saveCopy(copy, message);
     return true;
   } catch (err) {
+    const keep = canResend(message.template, copy?.companyId);
     await db.outboundEmail.update({
       where: { id: row.id },
-      data: { status: "failed", driver: d.name, heldText: null, heldHtml: null, error: String(err instanceof Error ? err.message : err).slice(0, 500), ...(decidedById ? { decidedById } : {}) },
+      data: { status: "failed", driver: d.name, heldText: keep ? message.text : null, heldHtml: keep ? message.html : null, error: String(err instanceof Error ? err.message : err).slice(0, 500), ...(decidedById ? { decidedById } : {}) },
     });
     console.error("sendMail failed", err);
     if (copy?.companyId) await mailFailed(copy.companyId, rowId, message);
@@ -176,7 +185,7 @@ async function mailFailed(companyId: string, rowId: string, message: MailMessage
       propertyId: null,
       kind: "email_failed",
       subject: `An email couldn't be sent to ${message.to}`,
-      lines: [`"${message.subject}" didn't go out. The reason is in Admin → Email, in the log.`],
+      lines: [`"${message.subject}" didn't go out. ${canResend(message.template, companyId) ? "Admin → Email shows why, and lets you send it again." : "The reason is in Admin → Email, in the log."}`],
       path: "/admin/email",
       action: "Open Admin → Email",
       dedupeKey: `email_failed:${rowId}`,
@@ -195,14 +204,17 @@ export async function holdMail(message: MailMessage, companyId: string, reminder
   return row.id;
 }
 
+/** Emails staff can still send: waiting for review, or failed with the text kept. */
+const SENDABLE = { OR: [{ status: "held" }, { status: "failed", heldText: { not: null } }] } satisfies Prisma.OutboundEmailWhereInput;
+
 /**
- * Send a held email, optionally with an edited subject and text (the HTML is rebuilt from the
- * edited text). Claimed first, so two clicks never send it twice. Returns false if not held.
+ * Send a held or failed email, optionally with an edited subject and text (the HTML is rebuilt from the
+ * edited text). Claimed first, so two clicks never send it twice. Returns null if there is nothing to send.
  */
 export async function sendHeldMail(id: string, companyId: string, by: string, edit?: { subject: string; text: string }) {
-  const row = await db.outboundEmail.findFirst({ where: { id, companyId, status: "held" } });
+  const row = await db.outboundEmail.findFirst({ where: { id, companyId, ...SENDABLE } });
   if (!row) return null;
-  const claimed = await db.outboundEmail.updateMany({ where: { id, status: "held" }, data: { status: "queued", subject: edit?.subject ?? row.subject, heldText: null, heldHtml: null } });
+  const claimed = await db.outboundEmail.updateMany({ where: { id, status: row.status, heldText: { not: null } }, data: { status: "queued", subject: edit?.subject ?? row.subject, heldText: null, heldHtml: null } });
   if (claimed.count !== 1) return null;
   const text = edit?.text ?? row.heldText ?? "";
   const html = edit ? plainHtml(text) : (row.heldHtml ?? plainHtml(text));
@@ -217,7 +229,7 @@ export async function sendHeldMail(id: string, companyId: string, by: string, ed
 }
 
 export async function discardHeldMail(id: string, companyId: string, by: string) {
-  const r = await db.outboundEmail.updateMany({ where: { id, companyId, status: "held" }, data: { status: "discarded", heldText: null, heldHtml: null, decidedById: by } });
+  const r = await db.outboundEmail.updateMany({ where: { id, companyId, ...SENDABLE }, data: { status: "discarded", heldText: null, heldHtml: null, decidedById: by } });
   return r.count === 1;
 }
 
@@ -228,6 +240,12 @@ function plainHtml(text: string) {
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#3f3f46">${escHtml(p).replace(/\n/g, "<br>").replace(/(https:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</p>`);
   return `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;padding:24px">${paras.join("")}</body></html>`;
+}
+
+/** Failed emails keep their text for 30 days (run by the cleanup job). */
+export async function forgetOldFailedMail(now = new Date()) {
+  const r = await db.outboundEmail.updateMany({ where: { status: "failed", heldText: { not: null }, createdAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } }, data: { heldText: null, heldHtml: null } });
+  return r.count;
 }
 
 /** False only when mail can't go out right now, so nothing is tried (and lost) needlessly. */

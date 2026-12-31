@@ -3,7 +3,7 @@
  * accept or decline and may set the price; unanswered requests remind staff after 72 hours;
  * guests may keep their trips in an optional password account.
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { addDays, todayIn } from "@/lib/dates";
 import type { StaffContext } from "@/lib/permissions/context";
@@ -11,6 +11,8 @@ import { saveBookingPage, setBookingVisible } from "@/server/st/listings";
 import { savePriceSettings } from "@/server/st/prices";
 import { changeReservation } from "@/server/st/reservations";
 import { remindWaitingRequests } from "@/server/st/booking";
+import { memoryOutbox } from "@/lib/mail";
+import { reservationOpAction, sendHostMessageAction } from "@/app/(staff)/st/actions";
 import { requestQuote } from "@/server/stay/site";
 import { myTrips, saveTripToAccount } from "@/server/stay/accounts";
 import { guestAccessAction, guestSignOutAction, reserveAction, saveTripAction } from "@/app/stay/actions";
@@ -123,5 +125,22 @@ describe("optional guest accounts", () => {
     expect(await guestAccessAction({ email: "bo@example.com", password: "bo-password-123", mode: "create" }, r.tripToken)).toMatchObject({ ok: true });
     expect((await myTrips())?.trips.map((t) => t.code)).toEqual([r.res.confirmationCode]);
     expect((await guestAccessAction({ email: "bo@example.com", password: "short", mode: "create" })).errors?.password).toMatch(/10 characters/);
+  });
+});
+
+describe("what staff are told about the guest's email (D-088)", () => {
+  it("says the guest was emailed only when they were", async () => {
+    await signIn(w.owner.id);
+    const { res } = await request(200, 203, "gus@example.com");
+    const conv = await db.conversation.findFirstOrThrow({ where: { reservationId: res.id } });
+    const down = vi.spyOn(memoryOutbox, "push").mockImplementation(() => { throw new Error("mail service down"); });
+    expect(await reservationOpAction(res.id, { op: "approve" })).toMatchObject({ ok: true, warn: true, message: expect.stringMatching(/^Request accepted\. The email to the guest didn't go out/) });
+    expect(await sendHostMessageAction(conv.id, { body: "Hello" })).toMatchObject({ ok: true, warn: true });
+    down.mockRestore();
+    // The change itself was saved.
+    expect((await db.reservation.findUniqueOrThrow({ where: { id: res.id } })).status).toBe("confirmed");
+    expect(await sendHostMessageAction(conv.id, { body: "Hello again" })).toMatchObject({ ok: true, message: "Message posted on their trip page. The guest was emailed." });
+    // Cancelling without telling the guest says nothing about email.
+    expect((await reservationOpAction(res.id, { op: "cancel", reason: "Test" })).message).toBe("Reservation cancelled. The nights are open again.");
   });
 });

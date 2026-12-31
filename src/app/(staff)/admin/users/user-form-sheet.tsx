@@ -42,7 +42,8 @@ export function UserFormSheet({
 
   useEffect(() => {
     if (state.ok) {
-      toast.success(state.message);
+      if (state.warn) toast.warning(state.message, { duration: 12_000 });
+      else toast.success(state.message);
       onOpenChange(false);
     }
   }, [state, onOpenChange]);

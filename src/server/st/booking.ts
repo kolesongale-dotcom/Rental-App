@@ -5,7 +5,7 @@ import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { hashToken, newToken } from "@/lib/auth/tokens";
-import { sendMail } from "@/lib/mail";
+import { reallySent, sendMail } from "@/lib/mail";
 import { stayEmail } from "@/lib/mail/templates";
 import { addDays, formatISODate, formatRange, fromDb, isISODate, toDb, type ISODate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -389,8 +389,8 @@ export async function reserveForOperator(
     await audit({ action: "reservation.create", actorId: a.createdById, companyId: l.companyId, targetType: "Reservation", targetId: res.id, propertyId: l.propertyId, meta: { code: res.code, source: "operator", totalCents: priced.quote.totalCents }, ip }, tx);
     return res;
   });
-  if (a.sendEmail) await sendBookingEmail(r.id).catch(() => undefined);
-  return { id: r.id, confirmationCode: r.code };
+  const emailed = a.sendEmail ? reallySent(await sendBookingEmail(r.id).catch(() => false)) : null;
+  return { id: r.id, confirmationCode: r.code, emailed };
 }
 
 // ───────────────────────── Guest emails ─────────────────────────

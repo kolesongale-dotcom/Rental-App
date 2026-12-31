@@ -49,7 +49,7 @@ export async function inviteUserAction(_prev: FormState, fd: FormData): Promise<
     const input = readUserForm(fd);
     const { mailed } = await inviteUser(ctx, { ...input, email: input.email ?? "" }, ip);
     revalidatePath("/admin/users");
-    return { ok: true, message: mailed ? "Invitation sent." : "User added, but the email could not be sent. Try Resend Invite Link." };
+    return { ok: true, warn: !mailed, message: mailed ? "Invitation sent." : "User added, but the email could not be sent. Try Resend Invite Link." };
   } catch (e) {
     return toFormState(e);
   }

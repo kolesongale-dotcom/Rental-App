@@ -715,7 +715,7 @@ model OutboundEmail {
   status            EmailStatus @default(queued)
   driver            String
   error             String?
-  /// Kept only while an email is held for review (D-077); cleared when it is sent or discarded.
+  /// Kept while an email is held for review (D-077), or for 30 days after it failed so it can be sent again (D-088).
   heldText          String?
   heldHtml          String?
   decidedById       String?

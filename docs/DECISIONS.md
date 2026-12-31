@@ -514,3 +514,10 @@ The listing form and rate plans confused the owner. The guest site should look l
 - **When Google refuses the connection** (password changed, access removed), it is marked broken: a red warning in Admin → Email and one in-app notice to staff. Reconnecting, or an email that goes out, clears it. A temporary error fails only that email.
 - **While it isn't working**, emails held in the Outbox can't be sent, so their text isn't lost, and staff notices stay in the app. Other emails are recorded as failed and are not retried.
 - `smtp` and `resend` are unchanged; moving to Resend later is only a change of variables.
+
+**D-088 · Say truthfully whether an email went out, and send failed ones again (owner, 2026-12-31).**
+- **Messages:** portal and staff invites, password reset links, rent reminders, new, accepted, declined and cancelled stays, and host messages now report the real result. The change is saved either way; if the email failed, staff see a warning instead of "sent". An email only written to the server log (`MAIL_DRIVER=log`) counts as not sent. A tenant's page shows "Invite not sent" until an invite goes out.
+- **Sending again:** Admin → Email → "Didn't go out" lists tenant and guest emails that failed, with the reason. Staff review one, edit it if needed, and send or discard it. There is no "send all", because a reminder can be out of date by then.
+- **What is kept:** D-077 kept an email's text only while it was held. A failed tenant or guest email now keeps it too, for up to 30 days, until it is sent or discarded. Sign-in emails (invites, password resets) carry one-time links and are still never kept; they have their own Resend buttons.
+- **Signed-out pages** (forgot password, find my trip) say email isn't working when Gmail is disconnected. The answer is the same for every address, so it doesn't show who has an account.
+- Not done: automatic retries.

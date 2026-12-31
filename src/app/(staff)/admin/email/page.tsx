@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { History, Inbox, Mail } from "lucide-react";
+import { History, Inbox, Mail, MailWarning } from "lucide-react";
 import { requireStaff } from "@/lib/auth/session";
 import { can } from "@/lib/permissions/authorize";
 import { emailOverview } from "@/server/email-admin";
@@ -88,6 +88,11 @@ export default async function EmailAdminPage({ searchParams }: { searchParams: P
             )}
           </div>
         </Section>
+        {o.failed.length > 0 && (
+          <Section title="Didn't go out" icon={MailWarning} count={o.failed.length} description="Emails to tenants and guests that couldn't be sent. Kept for 30 days." flush>
+            <HeldList held={o.failed} />
+          </Section>
+        )}
         <Section
           title="Outbox"
           icon={Inbox}
@@ -110,7 +115,7 @@ export default async function EmailAdminPage({ searchParams }: { searchParams: P
                     </p>
                     {r.error && <p className="text-xs text-destructive">{r.error}</p>}
                   </div>
-                  <StatusBadge status={r.status} tone={TONE[r.status]} />
+                  {r.status === "sent" && r.driver === "log" ? <StatusBadge label="Not sent: email was off" tone="warning" /> : <StatusBadge status={r.status} tone={TONE[r.status]} />}
                 </li>
               ))}
             </ul>

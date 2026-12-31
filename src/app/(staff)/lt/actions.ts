@@ -195,8 +195,14 @@ export async function voidPaymentAction(paymentId: string, input: unknown) {
 
 // ── Reminders ──
 export async function sendReminderAction(invoiceId: string): Promise<FormState> {
-  const r = await run("Reminder sent.", async ({ ctx, ip }) => (await sendInvoiceReminder(ctx, id.parse(invoiceId), ip)).to);
-  return r.ok && r.values?.id ? { ...r, message: `Reminder sent to ${r.values.id}.`, values: undefined } : r;
+  let x = { to: "", failed: "" };
+  const r = await run("Reminder sent.", async ({ ctx, ip }) => {
+    x = await sendInvoiceReminder(ctx, id.parse(invoiceId), ip);
+  });
+  if (!r.ok) return r;
+  const sent = x.to ? `Reminder sent to ${x.to}.` : "";
+  if (x.failed) return { ...r, warn: true, message: `${sent} The email to ${x.failed} didn't go out. It can be sent again from Admin → Email.`.trim() };
+  return sent ? { ...r, message: sent } : { ...r, warn: true, message: "Email isn't set up, so nothing was sent." };
 }
 
 export async function saveReminderSettingsAction(input: unknown) {
@@ -323,10 +329,12 @@ export async function recurringStateAction(recurringId: string, input: unknown) 
 
 // ── Tenant portal access ──
 export async function inviteTenantPortalAction(tenantId: string) {
-  return run("Portal invite sent.", async ({ ctx, ip }) => {
+  let sent = false;
+  const r = await run("Portal invite sent.", async ({ ctx, ip }) => {
     const { inviteToPortal } = await import("@/server/portal/auth");
-    await inviteToPortal(ctx, id.parse(tenantId), ip);
+    ({ sent } = await inviteToPortal(ctx, id.parse(tenantId), ip));
   });
+  return r.ok && !sent ? { ...r, warn: true, message: "The invite email didn't go out. Check Admin → Email, then press Resend Invite." } : r;
 }
 
 export async function disableTenantPortalAction(tenantId: string) {

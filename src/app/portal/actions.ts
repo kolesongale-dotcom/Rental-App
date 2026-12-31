@@ -8,6 +8,7 @@ import { destroyTenantSession, getTenantContext } from "@/lib/auth/tenant-sessio
 import { UnauthenticatedError } from "@/lib/permissions/context";
 import { audit } from "@/lib/audit";
 import { toFormState } from "@/server/action-result";
+import { canSendNow } from "@/lib/mail";
 import { portalLogin, requestPortalReset, redeemPortalToken } from "@/server/portal/auth";
 import { openRequest, reportPayment } from "@/server/portal/data";
 import { tenantReadAll } from "@/server/inbox";
@@ -47,6 +48,8 @@ export async function portalLogoutAction() {
 export async function portalForgotAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = z.object({ email: emailSchema }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: { email: String(formData.get("email") ?? "") } };
+  // The same for every address, so it says nothing about who has an account.
+  if (!(await canSendNow())) return { errors: { email: "Email isn't working right now, so we can't send a link. Please contact your landlord." } };
   const { ip } = await requestMeta();
   const { throttled } = await requestPortalReset(parsed.data.email, ip);
   if (throttled) return { errors: { email: "Too many requests. Please wait a while and try again." } };

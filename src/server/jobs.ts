@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { forgetOldFailedMail } from "@/lib/mail";
 import { expireLeases, generateAllInvoices } from "./lt/invoice-engine";
 import { sendDueReminders } from "./lt/reminders";
 import { chargeLateFees } from "./lt/late-fees";
@@ -20,6 +21,7 @@ export const JOBS = {
       db.passwordReset.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - 7 * 86_400_000) } } }),
       db.rateLimit.deleteMany({ where: { windowEnd: { lt: now } } }),
     ]);
+    await forgetOldFailedMail(now);
     return { sessions: sessions.count, resets: resets.count, rateLimits: limits.count };
   },
   /** Daily (01:00 in OpenKOS): expire ended leases, then create rent invoices up to the horizon. */

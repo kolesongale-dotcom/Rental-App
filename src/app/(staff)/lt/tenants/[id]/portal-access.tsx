@@ -21,9 +21,9 @@ export function PortalAccessPanel({ tenantId, access, canInvite }: { tenantId: s
       <h2 className="border-b px-4 py-3 text-sm font-semibold">Tenant portal</h2>
       <div className="space-y-3 px-4 py-3 text-sm">
         <p>
-          <span className="font-medium">{STATUS_TEXT[access.status]}</span>
+          {access.inviteFailed ? <span className="font-medium text-destructive">Invite not sent: the email didn&apos;t go out</span> : <span className="font-medium">{STATUS_TEXT[access.status]}</span>}
           {access.status === "active" && access.lastLoginAt && <span className="block text-muted-foreground">Last signed in {formatDateTime(access.lastLoginAt)}</span>}
-          {access.status === "invited" && access.invitedAt && <span className="block text-muted-foreground">Invited {formatDateTime(access.invitedAt)}</span>}
+          {access.status === "invited" && access.invitedAt && <span className="block text-muted-foreground">{access.inviteFailed ? "Tried" : "Invited"} {formatDateTime(access.invitedAt)}</span>}
         </p>
         <p className="text-muted-foreground">
           In the portal they can see their lease and invoices, tell you about payments, request repairs and download documents you share.

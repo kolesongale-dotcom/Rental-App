@@ -14,7 +14,7 @@ import { ValidationError } from "./errors";
  */
 export async function emailOverview(ctx: StaffContext) {
   authorize(ctx, "settings.manage");
-  const [setup, held, recent, company] = await Promise.all([
+  const [setup, held, failed, recent, company] = await Promise.all([
     mailSetup(),
     db.outboundEmail.findMany({
       where: { companyId: ctx.companyId, status: "held" },
@@ -23,10 +23,16 @@ export async function emailOverview(ctx: StaffContext) {
       select: { id: true, to: true, subject: true, template: true, heldText: true, createdAt: true },
     }),
     db.outboundEmail.findMany({
+      where: { companyId: ctx.companyId, status: "failed", heldText: { not: null } },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      select: { id: true, to: true, subject: true, heldText: true, error: true, createdAt: true },
+    }),
+    db.outboundEmail.findMany({
       where: { companyId: ctx.companyId, status: { not: "held" } },
       orderBy: { createdAt: "desc" },
       take: 40,
-      select: { id: true, to: true, subject: true, template: true, status: true, error: true, createdAt: true },
+      select: { id: true, to: true, subject: true, template: true, status: true, driver: true, error: true, createdAt: true },
     }),
     db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { reviewReminders: true } }),
   ]);
@@ -35,7 +41,8 @@ export async function emailOverview(ctx: StaffContext) {
     gmailRedirectUri: gmailRedirectUri(),
     reviewReminders: company.reviewReminders,
     me: ctx.email,
-    held: held.map((h) => ({ ...h, text: h.heldText ?? "", createdAt: h.createdAt.toISOString() })),
+    failed: failed.map((h) => ({ id: h.id, to: h.to, subject: h.subject, text: h.heldText ?? "", error: h.error, createdAt: h.createdAt.toISOString() })),
+    held: held.map((h) => ({ id: h.id, to: h.to, subject: h.subject, text: h.heldText ?? "", error: null, createdAt: h.createdAt.toISOString() })),
     recent: recent.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
   };
 }
@@ -80,7 +87,7 @@ export const heldEditInput = z
   })
   .strict();
 
-/** Send one held email (as it is, or edited). */
+/** Send one held or failed email (as it is, or edited). */
 export async function sendHeld(ctx: StaffContext, id: string, input: z.input<typeof heldEditInput>, ip?: string) {
   authorize(ctx, "settings.manage");
   const d = heldEditInput.parse(input);
@@ -88,7 +95,7 @@ export async function sendHeld(ctx: StaffContext, id: string, input: z.input<typ
   const ok = await sendHeldMail(id, ctx.companyId, ctx.userId, d.edited ? { subject: d.subject, text: d.text } : undefined);
   if (ok === null) throw new NotFoundError();
   await audit({ action: "email.outbox_send", actorId: ctx.userId, companyId: ctx.companyId, targetType: "OutboundEmail", targetId: id, meta: { edited: d.edited, ok }, ip });
-  if (!ok) throw new ValidationError("The email could not be sent. It's in the log below with the reason.");
+  if (!ok) throw new ValidationError("The email could not be sent. It's under “Didn't go out” with the reason, and you can try again.");
 }
 
 /** Send everything waiting, as it is. */

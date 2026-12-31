@@ -7,7 +7,7 @@ import { authorize, canProperty } from "@/lib/permissions/authorize";
 import { ForbiddenError, NotFoundError, type StaffContext } from "@/lib/permissions/context";
 import { hashToken, newToken } from "@/lib/auth/tokens";
 import { revokeUserSessions } from "@/lib/auth/session";
-import { sendMail } from "@/lib/mail";
+import { reallySent, sendMail } from "@/lib/mail";
 import { inviteEmail, resetEmail } from "@/lib/mail/templates";
 import { emailSchema } from "../validation";
 import { paginate, tableParams } from "../table";
@@ -181,7 +181,7 @@ async function issueInvitation(ctx: StaffContext, user: { id: string; email: str
     },
   });
   const company = await db.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { name: true } });
-  return sendMail(
+  const ok = await sendMail(
     inviteEmail({
       to: user.email,
       name: user.name,
@@ -191,6 +191,7 @@ async function issueInvitation(ctx: StaffContext, user: { id: string; email: str
       days: INVITE_DAYS,
     }),
   );
+  return reallySent(ok);
 }
 
 export async function inviteUser(ctx: StaffContext, input: UserInput, ip?: string) {
@@ -339,9 +340,9 @@ export async function sendPasswordReset(ctx: StaffContext, id: string, ip?: stri
       data: { userId: id, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + RESET_MINUTES * 60_000) },
     }),
   ]);
-  const mailed = await sendMail(
+  const ok = await sendMail(
     resetEmail({ to: user.email, name: user.name, url: `${env().APP_URL}/reset-password/${token}`, minutes: RESET_MINUTES }),
   );
   await audit({ action: "users.reset_sent", actorId: ctx.userId, companyId: ctx.companyId, targetType: "user", targetId: id, ip });
-  return mailed;
+  return reallySent(ok);
 }

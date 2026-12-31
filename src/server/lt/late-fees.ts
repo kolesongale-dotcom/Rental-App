@@ -261,7 +261,7 @@ export async function chargeLateFees(now = new Date()) {
         if (claimed === 0) continue;
         const copy = { tenantId: t.tenantId, href: "/portal/billing" };
         if (c.reviewReminders) await holdMail(mail, c.id, key, copy);
-        else if (await sendMail(mail, { companyId: c.id, copy })) await db.reminderLog.update({ where: { dedupeKey: key }, data: { delivered: true } });
+        else if (await sendMail(mail, { companyId: c.id, copy, reminderKey: key })) await db.reminderLog.update({ where: { dedupeKey: key }, data: { delivered: true } });
         notices++;
       }
     }
