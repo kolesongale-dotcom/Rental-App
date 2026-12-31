@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 // (DECISIONS D-027, risk R-10).
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The dev badge would sit on top of the phone bottom bar (D-089). Errors still show.
+  devIndicators: false,
   // Document uploads go through server actions: 10 MB files plus multipart overhead.
   experimental: { serverActions: { bodySizeLimit: "11mb" } },
   turbopack: {

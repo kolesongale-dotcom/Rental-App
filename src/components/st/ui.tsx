@@ -146,7 +146,7 @@ export function Section({ title, description, icon: Icon, action, count, childre
   return (
     <section id={id} className={cn("min-w-0 scroll-mt-20 overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
       {title && (
-        <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+        <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b px-4 py-3 max-lg:items-center">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
@@ -155,7 +155,7 @@ export function Section({ title, description, icon: Icon, action, count, childre
             </h2>
             {description && <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{description}</p>}
           </div>
-          {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+          {action && <div className="flex shrink-0 flex-wrap items-center gap-2 max-lg:-my-1.5">{action}</div>}
         </header>
       )}
       <div className={flush ? undefined : "p-4"}>{children}</div>

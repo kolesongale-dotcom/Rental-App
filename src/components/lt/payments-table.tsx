@@ -36,7 +36,7 @@ export function PaymentsTable({
     { key: "number", label: "Receipt", sortable: true, className: "font-mono text-xs whitespace-nowrap" },
     { key: "received", label: "Received", sortable: true, className: "whitespace-nowrap tabular-nums", render: (p) => formatISODate(p.receivedOn) },
     {
-      key: "_who",
+      key: "_who", main: true,
       label: showLease ? "Paid by / Unit" : "Paid by",
       render: (p) => (
         <div className="min-w-0">

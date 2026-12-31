@@ -10,6 +10,7 @@ import { calendarMonth } from "@/server/st/calendar";
 import { Button } from "@/components/ui/button";
 import { ModuleHeader } from "@/components/shell/page-header";
 import { NoAccess } from "@/components/shell/no-access";
+import { ScrollToToday } from "@/components/st/scroll-to-today";
 import { cn } from "@/lib/utils";
 import { Callout, EmptyState, LinkRows, PageBody, PageHeader, Pill, plural, Section, StatTiles, TwoColumn } from "@/components/st/ui";
 import { BlockForm, HoldBar, ReleaseButton } from "@/components/st/calendar-widgets";
@@ -61,7 +62,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const href = (month: string) => `/st/calendar?month=${month}`;
   const thisMonth = m.today.slice(0, 7);
   const label = formatMonthYear(m.start);
-  const columns = `minmax(10rem, 13rem) repeat(${m.days * 2}, minmax(0.875rem, 1fr))`;
+  const columns = `minmax(var(--unit-min), var(--unit-max)) repeat(${m.days * 2}, minmax(0.875rem, 1fr))`;
   return (
     <>
       <ModuleHeader variant="st" crumbs={[{ title: "Dashboard", href: "/st" }, { title: "Calendar" }]} />
@@ -97,14 +98,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             </ul>
           </header>
           {m.rows.length ? (
-            <div className="overflow-x-auto">
-              <div className="min-w-[66rem]">
+            <ScrollToToday month={m.month}>
+              <div className="min-w-[60rem] [--unit-max:7.25rem] [--unit-min:7.25rem] md:min-w-[66rem] md:[--unit-max:13rem] md:[--unit-min:10rem]">
                 <div className="grid border-b bg-muted/40" style={{ gridTemplateColumns: columns }}>
-                  <div className="sticky left-0 z-20 border-r bg-muted px-3 py-2 text-xs font-medium text-muted-foreground" style={{ gridColumn: 1, gridRow: 1 }}>Unit</div>
+                  <div data-units className="sticky left-0 z-20 border-r bg-muted px-3 py-2 text-xs font-medium text-muted-foreground" style={{ gridColumn: 1, gridRow: 1 }}>Unit</div>
                   {days.map((d, i) => {
                     const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
                     return (
-                      <div key={d} className={cn("flex flex-col items-center border-r py-1.5 text-center leading-none last:border-r-0", (wd === 0 || wd === 6) && "bg-muted/60")} style={{ gridColumn: `${2 + i * 2} / span 2`, gridRow: 1 }}>
+                      <div key={d} data-today={d === m.today || undefined} className={cn("flex flex-col items-center border-r py-1.5 text-center leading-none last:border-r-0", (wd === 0 || wd === 6) && "bg-muted/60")} style={{ gridColumn: `${2 + i * 2} / span 2`, gridRow: 1 }}>
                         <span className="text-xs text-muted-foreground">{"SMTWTFS"[wd]}</span>
                         <span className={cn("mt-1 grid size-5 place-items-center rounded-full text-xs tabular-nums", d === m.today ? "bg-foreground font-semibold text-background" : "text-foreground/80")}>{Number(d.slice(-2))}</span>
                       </div>
@@ -118,7 +119,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   return (
                     <div key={u.id} className="group/row grid border-b last:border-b-0" style={{ gridTemplateColumns: columns }}>
                       <div className="sticky left-0 z-20 min-w-0 border-r bg-card px-3 py-2.5 group-hover/row:bg-muted" style={{ gridColumn: 1, gridRow: 1 }}>
-                        <p className="truncate text-xs font-medium">{u.listing ? <Link href={`/st/listings/${u.listing.id}`} className="hover:underline">{u.listing.title}</Link> : u.name}</p>
+                        <p className="truncate text-xs font-medium">{u.listing ? <Link href={`/st/listings/${u.listing.id}`} className="hover:underline max-lg:after:absolute max-lg:after:inset-0">{u.listing.title}</Link> : u.name}</p>
                         <p className="truncate text-xs text-muted-foreground">{u.property.name} · {u.name}</p>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
                           <span className="font-medium text-foreground">{u.available > 0 ? Math.round((u.booked / u.available) * 100) : 0}%</span> booked
@@ -149,7 +150,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   );
                 })}
               </div>
-            </div>
+            </ScrollToToday>
           ) : (
             <EmptyState icon={CalendarDays} title="No short-term units" description="Units marked short-term in your properties appear here." />
           )}

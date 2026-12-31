@@ -135,7 +135,7 @@ export function BookingPageForm({ unitId, initial, policies, live, canManage }: 
       </fieldset>
 
       {canManage && (
-        <FormActions className="sticky bottom-0 z-10 bg-background pb-4">
+        <FormActions className="sticky bottom-(--bottombar-h) z-10 bg-background pb-4">
           <Button type="submit" disabled={pending}>
             {pending && <Spinner />}
             Save Booking Page

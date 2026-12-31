@@ -37,21 +37,22 @@ export default async function PortalBillingPage() {
                 <tr>
                   <th className={th}>Invoice</th>
                   <th className={`${th} hidden sm:table-cell`}>Period</th>
-                  <th className={th}>Due</th>
+                  <th className={`${th} max-sm:hidden`}>Due</th>
                   <th className={`${th} text-right`}>Balance</th>
                   <th className={th}>Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {invoices.map((i) => (
-                  <tr key={i.id} className="hover:bg-accent/40">
+                  <tr key={i.id} className="relative hover:bg-accent/40">
                     <td className={td}>
-                      <Link href={`/portal/billing/invoices/${i.id}`} className="font-mono text-xs font-medium underline-offset-4 hover:underline">
+                      <Link href={`/portal/billing/invoices/${i.id}`} className="font-mono text-xs font-medium whitespace-nowrap underline-offset-4 after:absolute after:inset-0 hover:underline">
                         {i.number}
                       </Link>
+                      <span className="mt-0.5 block text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:hidden">Due {formatISODate(i.dueDate)}</span>
                     </td>
                     <td className={`${td} hidden text-muted-foreground sm:table-cell`}>{i.periodStart && i.periodEnd ? formatRange(i.periodStart, i.periodEnd) : "One-off charge"}</td>
-                    <td className={`${td} whitespace-nowrap tabular-nums`}>{formatISODate(i.dueDate)}</td>
+                    <td className={`${td} whitespace-nowrap tabular-nums max-sm:hidden`}>{formatISODate(i.dueDate)}</td>
                     <td className={`${td} text-right tabular-nums`}>{formatCents(i.balanceCents)}</td>
                     <td className={td}>
                       <StatusBadge domain="invoice" value={i.state} />

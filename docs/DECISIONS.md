@@ -521,3 +521,13 @@ The listing form and rate plans confused the owner. The guest site should look l
 - **What is kept:** D-077 kept an email's text only while it was held. A failed tenant or guest email now keeps it too, for up to 30 days, until it is sent or discarded. Sign-in emails (invites, password resets) carry one-time links and are still never kept; they have their own Resend buttons.
 - **Signed-out pages** (forgot password, find my trip) say email isn't working when Gmail is disconnected. The answer is the same for every address, so it doesn't show who has an account.
 - Not done: automatic retries.
+
+## Phones and tablets (2026-12-31)
+
+**D-089 · The app works on phones and tablets, with a bottom bar like the Acres app (owner).** The owner asked for every part of the app to suit phones and tablets, and to copy how Acres puts section icons along the bottom, each opening a card of its pages.
+- **Bottom bar below 1024px, sidebar from 1024px up.** Staff see the areas they may open (Long-Term, Short-Term, Admin). Tapping one opens a card of its pages; tapping outside, Escape or picking a page closes it. Someone with a single area gets its main pages as icons instead, with More for the rest.
+- **Tenants** have Home, Billing, Repairs, Lease and More. **Guests** have Rentals, My trips and Help (find a trip, how to pay, call, email).
+- **Lists turn into cards by their own width** (a container query at 56.5rem), not the screen's, so an iPad on its side with the sidebar open gets them too. Headings are hidden then, so a "Sort by" box takes their place.
+- **Touch:** controls are at least 44px and text boxes use 16px text (smaller makes iPhones zoom in) on phones and any touch screen. Small links keep their look, but take taps from a little way around them (`tap` in `globals.css`).
+- **The breadcrumb is hidden on phones** when the page has its own title or back link.
+- The month calendar still scrolls sideways inside its box on phones and small tablets; it opens at today.

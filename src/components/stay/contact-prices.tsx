@@ -245,7 +245,7 @@ export function ContactPrices({
             {contact.email && <p className="mt-2"><a className="sr-link inline-flex items-center gap-1.5 text-lg" href={`mailto:${contact.email}`}><Mail className="size-4" aria-hidden />Contact Owner</a></p>}
           </div>
         )}
-        <p className="mt-2 text-center text-sm"><Link className="sr-link" href="/stay#units">View All Rentals</Link></p>
+        <p className="mt-2 text-center text-sm"><Link className="sr-link tap" href="/stay#units">View All Rentals</Link></p>
       </form>
     </section>
   );

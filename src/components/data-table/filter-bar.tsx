@@ -95,7 +95,7 @@ export function FilterBar({
         <div className="mt-3 rounded-lg border bg-card p-4">
           <div className="flex flex-wrap gap-3">
             {filters.map((f) => (
-              <div key={f.key} className="min-w-0">
+              <div key={f.key} className="min-w-0 max-md:w-full">
                 <p className="mb-1.5 text-xs font-medium tracking-wider text-muted-foreground">{f.label}</p>
                 <SelectFilter filter={f} selected={selected(f.key)} onToggle={(v) => onToggleOption(f.key, v)} />
               </div>
@@ -110,7 +110,7 @@ export function FilterBar({
             {chips.map((chip) => (
               <Badge key={chip.key} variant="secondary" className="gap-1">
                 {chip.display}
-                <button type="button" aria-label={`Remove ${chip.display} filter`} onClick={chip.onRemove} className="ml-0.5 hover:text-foreground">
+                <button type="button" aria-label={`Remove ${chip.display} filter`} onClick={chip.onRemove} className="relative ml-0.5 after:absolute after:-inset-3 hover:text-foreground">
                   <X className="size-3" />
                 </button>
               </Badge>

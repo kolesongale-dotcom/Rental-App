@@ -37,7 +37,7 @@ export function InvoicesTable({
     ...(showLease
       ? [
           {
-            key: "_who",
+            key: "_who", main: true,
             label: "Tenant / Unit",
             render: (i: InvoiceRow) => (
               <div className="min-w-0">

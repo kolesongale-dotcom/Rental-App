@@ -129,7 +129,7 @@ export function RoleForm({
                   onClick={() => setColor(c)}
                   aria-label={`Color ${c}`}
                   aria-pressed={color === c}
-                  className={cn("inline-block size-7 rounded-full border-2 transition-all", color === c ? "scale-110 border-foreground" : "border-transparent")}
+                  className={cn("tap inline-block size-7 rounded-full max-md:size-9 border-2 transition-all", color === c ? "scale-110 border-foreground" : "border-transparent")}
                   style={{ backgroundColor: c }}
                   disabled={isSystem}
                 />

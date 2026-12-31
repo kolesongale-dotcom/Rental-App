@@ -46,7 +46,7 @@ export default async function BookingSitePage({ searchParams }: { searchParams: 
       align: "right",
       cell: (r) =>
         r.page?.live ? (
-          <Link href={`/stay/${r.page.slug}`} target="_blank" className="inline-flex items-center gap-1 text-xs font-medium underline underline-offset-4">
+          <Link href={`/stay/${r.page.slug}`} target="_blank" className="tap inline-flex items-center gap-1 text-xs font-medium underline underline-offset-4">
             View <ExternalLink className="size-3" aria-hidden />
           </Link>
         ) : null,
@@ -60,7 +60,7 @@ export default async function BookingSitePage({ searchParams }: { searchParams: 
         title="Booking Site"
         description={`${plural(live, "unit")} showing to guests. Open a unit to edit its photos, description and details.`}
         actions={
-          <Link href="/stay" target="_blank" className="inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4">
+          <Link href="/stay" target="_blank" className="tap inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4">
             Open the booking site <ExternalLink className="size-3.5" aria-hidden />
           </Link>
         }

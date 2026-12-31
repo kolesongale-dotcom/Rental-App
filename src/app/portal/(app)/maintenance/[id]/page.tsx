@@ -26,7 +26,7 @@ export default async function PortalRepairPage({ params }: { params: Promise<{ i
   ].filter((s) => s.at);
   return (
     <>
-      <Link href="/portal/maintenance" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+      <Link href="/portal/maintenance" className="inline-flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground max-lg:-my-3 max-lg:min-h-11 max-lg:text-sm">
         <ArrowLeft className="size-3" /> Repairs
       </Link>
       <div>

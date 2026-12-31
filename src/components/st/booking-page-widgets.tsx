@@ -104,7 +104,7 @@ export function PhotoManager({ unitId, photos, canManage }: { unitId: string; ph
           <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => input.current?.click()}>
             {pending ? <Spinner /> : <ImagePlus aria-hidden />} Add photos
           </Button>
-          <span className="ml-2 text-xs text-muted-foreground">JPG, PNG or WebP. You can pick several at once.</span>
+          <span className="ml-2 text-xs text-muted-foreground max-sm:mt-2 max-sm:ml-0 max-sm:block">JPG, PNG or WebP. You can pick several at once.</span>
         </>
       )}
       <ConfirmDialog

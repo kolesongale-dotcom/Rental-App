@@ -56,6 +56,7 @@ export function TicketsTable({
     { key: "reference", label: "ID", sortable: true, className: "font-mono text-xs whitespace-nowrap" },
     {
       key: "title",
+      main: true,
       label: "Title",
       sortable: true,
       render: (t) => (

@@ -26,7 +26,7 @@ function Card({ title, action, children }: { title: string; action?: ReactNode; 
 }
 
 const more = (href: string, text: string) => (
-  <Link href={href} className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+  <Link href={href} className="tap text-sm font-medium text-primary underline-offset-4 hover:underline">
     {text}
   </Link>
 );

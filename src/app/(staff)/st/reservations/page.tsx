@@ -109,7 +109,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
           ]}
           empty={<EmptyState icon={BedDouble} title="No reservations here" description="Guest bookings from your site and stays you enter by hand show up here." action={newButton} />}
         >
-          <DataTable rows={t.page.rows} columns={columns} getKey={(r) => r.id} caption="Reservations" />
+          <DataTable rows={t.page.rows} columns={columns} getKey={(r) => r.id} caption="Reservations" stack />
         </ListSection>
       </PageBody>
     </>

@@ -24,8 +24,8 @@ export default async function UnitRatesPage({ params }: { params: Promise<{ id: 
       {rates.length === 0 ? (
         <EmptyState message="No asking rent set yet. Use Asking Rent to set one; it pre-fills new leases." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
-          <table className="w-full text-sm">
+        <div className="stack-box overflow-x-auto rounded-xl border bg-card shadow-xs">
+          <table role="table" className="stack-table w-full text-sm">
             <thead>
               <tr className="border-b bg-muted/50 text-left text-muted-foreground">
                 <th className="px-4 py-2.5 font-medium">Rent</th>
@@ -35,19 +35,19 @@ export default async function UnitRatesPage({ params }: { params: Promise<{ id: 
                 <th className="px-4 py-2.5 font-medium" />
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {rates.map((r) => {
                 const current = r.effectiveFrom! <= today && (!r.effectiveTo || r.effectiveTo >= today);
                 return (
-                  <tr key={r.id} className="border-b last:border-0">
-                    <td className="px-4 py-2.5 font-medium tabular-nums">
+                  <tr role="row" key={r.id} className="border-b last:border-0">
+                    <td role="cell" data-main className="px-4 py-2.5 font-medium tabular-nums">
                       {formatCents(r.amountCents)}
                       <span className="font-normal text-muted-foreground">{billingLabel(r.interval, r.intervalCount)}</span>
                     </td>
-                    <td className="px-4 py-2.5 tabular-nums">{formatISODate(r.effectiveFrom)}</td>
-                    <td className="px-4 py-2.5 tabular-nums text-muted-foreground">{r.effectiveTo ? formatISODate(r.effectiveTo) : "Open"}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">{r.note ?? ""}</td>
-                    <td className="px-4 py-2.5 text-right text-xs text-muted-foreground">
+                    <td role="cell" data-label="From" className="px-4 py-2.5 tabular-nums">{formatISODate(r.effectiveFrom)}</td>
+                    <td role="cell" data-label="To" className="px-4 py-2.5 tabular-nums text-muted-foreground">{r.effectiveTo ? formatISODate(r.effectiveTo) : "Open"}</td>
+                    <td role="cell" data-label="Note" className="px-4 py-2.5 text-muted-foreground">{r.note ?? ""}</td>
+                    <td role="cell" className="px-4 py-2.5 text-right text-xs text-muted-foreground">
                       {current ? "Current" : r.effectiveFrom! > today ? "Scheduled" : ""}
                     </td>
                   </tr>

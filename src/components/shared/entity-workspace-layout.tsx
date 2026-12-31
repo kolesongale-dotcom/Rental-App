@@ -23,9 +23,9 @@ export function EntityWorkspaceLayout({
 }) {
   return (
     <div className="workspace-enter flex h-full flex-1 flex-col gap-6 overflow-auto rounded-xl p-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <Link href={backHref} className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0 sm:min-w-64">
+          <Link href={backHref} className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground max-lg:mb-0 max-lg:min-h-11 max-lg:text-sm">
             <ChevronLeft className="size-3" aria-hidden />
             {backLabel}
           </Link>
@@ -34,7 +34,7 @@ export function EntityWorkspaceLayout({
             {badges}
           </div>
         </div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
       </div>
       <div className="flex-1">{children}</div>
     </div>
@@ -50,7 +50,7 @@ export function WorkspaceTabs({ tabs, active }: { tabs: { key: string; label: st
             key={t.key}
             href={t.href}
             aria-current={t.key === active ? "page" : undefined}
-            className={`shrink-0 border-b-2 pb-3 text-sm font-medium transition-colors ${
+            className={`flex shrink-0 items-end border-b-2 pb-3 text-sm max-lg:min-h-11 font-medium transition-colors ${
               t.key === active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >

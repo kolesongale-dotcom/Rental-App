@@ -4,6 +4,7 @@ import { canUseModule } from "@/lib/permissions/authorize";
 import { switcherProperties } from "@/server/portfolio";
 import { selectedPropertyId } from "@/lib/property-filter";
 import { TopBar, type ModuleLink } from "@/components/shell/top-bar";
+import { StaffBottomBar } from "@/components/shell/staff-bottom-bar";
 import { canOpenModule } from "@/components/shell/nav-config";
 import { staffUnread } from "@/server/inbox";
 
@@ -20,7 +21,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
   const unread = await staffUnread(ctx);
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-svh flex-col pb-(--bottombar-h)">
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:ring-2 focus:ring-ring"
@@ -35,6 +36,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
         unread={unread}
       />
       <div className="flex flex-1 flex-col">{children}</div>
+      <StaffBottomBar modules={modules.map((m) => m.key)} permissions={[...ctx.permissions]} />
     </div>
   );
 }

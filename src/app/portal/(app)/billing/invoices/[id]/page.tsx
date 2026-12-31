@@ -26,7 +26,7 @@ export default async function PortalInvoicePage({ params }: { params: Promise<{ 
   const open = inv.balanceCents > 0;
   return (
     <>
-      <Link href="/portal/billing" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+      <Link href="/portal/billing" className="inline-flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground max-lg:-my-3 max-lg:min-h-11 max-lg:text-sm">
         <ArrowLeft className="size-3" /> Billing
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">

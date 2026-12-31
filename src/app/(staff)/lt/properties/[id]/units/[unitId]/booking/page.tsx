@@ -32,7 +32,7 @@ export default async function UnitBookingPage({ params }: { params: Promise<{ id
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs">
           {manage ? <BookingVisibility unitId={unitId} visible={live} saved={!!l} /> : <span className="text-sm">{live ? "On the booking site" : "Not on the booking site"}</span>}
           {l && live && (
-            <Link href={`/stay/${l.slug}`} target="_blank" className="inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4">
+            <Link href={`/stay/${l.slug}`} target="_blank" className="tap inline-flex items-center gap-1.5 text-sm font-medium underline underline-offset-4">
               View guest page <ExternalLink className="size-3.5" aria-hidden />
             </Link>
           )}

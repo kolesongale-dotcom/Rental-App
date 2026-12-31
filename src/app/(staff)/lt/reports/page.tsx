@@ -22,7 +22,7 @@ const PERIOD_LABELS = { month: "This Month", quarter: "This Quarter", year: "Thi
 
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border bg-card shadow-2xs">
+    <section className="min-w-0 rounded-xl border bg-card shadow-2xs">
       <div className="border-b px-4 py-3">
         <h2 className="text-sm font-semibold">{title}</h2>
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
@@ -32,8 +32,8 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
-const th = "px-4 py-2 text-left text-xs font-medium text-muted-foreground";
-const td = "px-4 py-2 text-sm";
+const th = "px-4 py-2 max-md:px-2 max-md:first:pl-4 max-md:last:pr-4 text-left text-xs font-medium text-muted-foreground";
+const td = "px-4 py-2 text-sm max-md:px-2 max-md:first:pl-4 max-md:last:pr-4 max-md:text-[13px]";
 const num = "text-right tabular-nums whitespace-nowrap";
 const net = (c: number) => <span className={c < 0 ? "text-red-600 dark:text-red-400" : undefined}>{formatCents(c)}</span>;
 
@@ -50,7 +50,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     return p.toString();
   };
   const pill = (active: boolean) =>
-    cn("rounded-md px-3 py-1.5 text-sm font-medium", active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground");
+    cn("inline-flex items-center rounded-md px-3 py-1.5 text-sm font-medium max-lg:min-h-11", active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground");
   return (
     <>
       <ModuleHeader crumbs={[{ title: "Reports", href: "/lt/reports" }]} />
@@ -145,7 +145,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </table>
         </Section>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2">
           {r.showExpenses && (
             <Section title="Expenses by Schedule E Line" description="Totals for the matching lines of Schedule E (Form 1040).">
               {r.byCategory.length ? (

@@ -81,7 +81,8 @@ test("booking page edit → season → block nights → overlap refused → rele
 
 test("calendar on a phone @phone", async ({ page }) => {
   await logIn(page, "owner@example.com");
-  await page.goto("/st/calendar");
+  // The demo hold starts 10 days after the seed date, which can be next month.
+  await page.goto(`/st/calendar?month=${plusDays(iso(new Date()), 11).slice(0, 7)}`);
   await expect(page.getByRole("heading", { name: "Calendar", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: /Owner hold/ }).first()).toBeAttached();
   // The month grid scrolls inside its own box; the page itself doesn't scroll sideways.

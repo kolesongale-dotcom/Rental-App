@@ -115,7 +115,7 @@ export default async function StayUnitPage({ params, searchParams }: { params: P
           {l.pin ? (
             <div className="mt-3"><UnitMap lat={l.pin.lat} lng={l.pin.lng} label={l.title} /></div>
           ) : (
-            <p className="mt-2 text-sm"><a className="sr-link" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(l.address)}`} target="_blank" rel="noreferrer">Open the map</a></p>
+            <p className="mt-2 text-sm"><a className="sr-link tap" href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(l.address)}`} target="_blank" rel="noreferrer">Open the map</a></p>
           )}
 
           <Bar id="times">Check In - Check Out Time</Bar>

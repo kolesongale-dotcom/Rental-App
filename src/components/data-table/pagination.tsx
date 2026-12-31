@@ -25,12 +25,12 @@ export function DataTablePagination({
 }) {
   return (
     <div className="flex flex-col gap-3 border-t px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center justify-between gap-4">
         <p className="text-muted-foreground">
           Showing {info.from} to {info.to} of {info.total} {noun}
         </p>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Per page</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-xs text-muted-foreground max-sm:sr-only">Per page</span>
           <Select value={String(info.perPage)} onValueChange={(v) => onPerPageChange(Number(v))}>
             <SelectTrigger className="h-8 w-16 text-xs" aria-label="Rows per page">
               <SelectValue />
@@ -49,11 +49,15 @@ export function DataTablePagination({
         <Button variant="outline" size="sm" disabled={info.page <= 1} onClick={() => onPageChange(info.page - 1)}>
           Previous
         </Button>
+        <span className="flex-1 text-center tabular-nums sm:hidden">
+          Page {info.page} of {info.lastPage}
+        </span>
         {pageWindow(info.page, info.lastPage).map((n) => (
           <Button
             key={n}
             variant={n === info.page ? "default" : "outline"}
             size="sm"
+            className="max-sm:hidden"
             aria-current={n === info.page ? "page" : undefined}
             onClick={() => onPageChange(n)}
           >

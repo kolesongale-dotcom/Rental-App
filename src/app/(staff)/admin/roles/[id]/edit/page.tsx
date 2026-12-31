@@ -20,7 +20,7 @@ export default async function EditRolePage({ params }: { params: Promise<{ id: s
   if (role.isSystem) redirect(`/admin/roles/${role.id}`);
   return (
     <>
-      <ModuleHeader crumbs={[{ title: "Roles & Permissions", href: "/admin/roles" }, { title: role.name, href: `/admin/roles/${role.id}` }, { title: "Edit" }]} />
+      <ModuleHeader onPhone crumbs={[{ title: "Roles & Permissions", href: "/admin/roles" }, { title: role.name, href: `/admin/roles/${role.id}` }, { title: "Edit" }]} />
       <div className="workspace-enter flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
         <Heading title={`Edit ${role.name}`} description="Update this role's details and permissions" />
         <RoleForm role={role} groups={PERMISSION_GROUPS} colors={ROLE_COLORS} grantable={[...ctx.permissions]} />

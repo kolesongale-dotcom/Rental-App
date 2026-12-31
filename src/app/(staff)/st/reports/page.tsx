@@ -18,8 +18,8 @@ export const metadata: Metadata = { title: "Reports" };
 const PERIOD_LABELS = { month: "This month", quarter: "This quarter", year: "This year", last_year: "Last year" } as const;
 const pct = (x: number | null) => (x === null ? "—" : `${(x * 100).toFixed(1)}%`);
 const per = (cents: number, n: number) => (n > 0 ? formatCents(Math.round(cents / n)) : "—");
-const th = "px-4 py-2 text-left text-xs font-medium text-muted-foreground";
-const td = "px-4 py-2 text-sm";
+const th = "px-4 py-2 max-md:px-2 max-md:first:pl-4 max-md:last:pr-4 text-left text-xs font-medium text-muted-foreground";
+const td = "px-4 py-2 text-sm max-md:px-2 max-md:first:pl-4 max-md:last:pr-4 max-md:text-[13px]";
 const num = "text-right tabular-nums whitespace-nowrap";
 
 // Short-term performance (D-069). Occupancy, ADR and RevPAR follow the usual lodging definitions.
@@ -35,7 +35,7 @@ export default async function StReportsPage({ searchParams }: { searchParams: Pr
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     return p.toString();
   };
-  const pill = (active: boolean) => cn("rounded-md px-3 py-1.5 text-sm font-medium max-md:min-h-11 max-md:inline-flex max-md:items-center", active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground");
+  const pill = (active: boolean) => cn("rounded-md px-3 py-1.5 text-sm font-medium max-lg:inline-flex max-lg:min-h-11 max-lg:items-center", active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground");
   const t = r.totals;
   const h = r.taskHealth;
   return (

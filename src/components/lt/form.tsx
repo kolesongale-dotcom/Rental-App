@@ -150,11 +150,11 @@ export function FormSheet({
             onSubmit();
           }}
         >
-          <div className="flex-1 space-y-6 overflow-y-auto px-4 pt-2 pb-6">
+          <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 pt-2 pb-6">
             <InputError message={formError} />
             {children}
           </div>
-          <div className="flex items-center justify-end gap-3 border-t px-4 py-3">
+          <div className="flex items-center justify-end gap-3 border-t px-4 py-3 max-sm:*:flex-1">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
               Cancel
             </Button>

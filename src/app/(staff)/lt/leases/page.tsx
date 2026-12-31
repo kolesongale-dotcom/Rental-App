@@ -24,7 +24,7 @@ export default async function LeasesPage({ searchParams }: { searchParams: Promi
   const [{ data, sort, search, stats, ...info }, deps, properties] = await Promise.all([leaseTable(ctx, raw), leaseSheetDeps(ctx), switcherProperties(ctx)]);
   return (
     <>
-      <ModuleHeader crumbs={[{ title: "Leases", href: "/lt/leases" }]} />
+      <ModuleHeader onPhone crumbs={[{ title: "Leases", href: "/lt/leases" }]} />
       <div className="workspace-enter flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
         <StatCards
           stats={[

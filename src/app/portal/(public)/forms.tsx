@@ -32,7 +32,7 @@ export function PortalLoginForm({ status }: { status?: string }) {
         <div className="grid gap-2">
           <div className="flex items-center">
             <Label htmlFor="password">Password</Label>
-            <TextLink href="/portal/forgot" className="ml-auto text-sm">
+            <TextLink href="/portal/forgot" className="tap ml-auto text-sm">
               Forgot your password?
             </TextLink>
           </div>
@@ -66,7 +66,7 @@ export function PortalForgotForm() {
         </p>
       )}
       <p className="text-center text-sm text-muted-foreground">
-        <TextLink href="/portal/login">Back to sign in</TextLink>
+        <TextLink href="/portal/login" className="tap">Back to sign in</TextLink>
       </p>
     </form>
   );

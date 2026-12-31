@@ -124,7 +124,7 @@ export default async function LtDashboardPage({ searchParams }: { searchParams: 
             title="Recent Activity"
             action={
               can(ctx, "lt.reports.view") ? (
-                <Link href="/lt/reports" className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+                <Link href="/lt/reports" className="tap text-xs font-medium text-primary underline-offset-4 hover:underline">
                   Open reports
                 </Link>
               ) : undefined

@@ -80,7 +80,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
                 <Row label="Method">{methodText(p)}</Row>
                 {p.reference && <Row label="Reference">{p.reference}</Row>}
                 <Row label="Lease">
-                  <Link href={`/lt/leases/${p.lease.id}`} className="font-mono text-xs hover:underline">
+                  <Link href={`/lt/leases/${p.lease.id}`} className="tap font-mono text-xs hover:underline">
                     {p.lease.reference}
                   </Link>
                 </Row>
@@ -99,7 +99,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
                 {p.lines.map((l) => (
                   <tr key={l.invoiceId} className="border-b">
                     <td className="px-4 py-2.5">
-                      <Link href={`/lt/leases/${p.lease.id}/invoices/${l.invoiceId}`} className="font-mono text-xs hover:underline">
+                      <Link href={`/lt/leases/${p.lease.id}/invoices/${l.invoiceId}`} className="tap font-mono text-xs hover:underline">
                         {l.number}
                       </Link>
                     </td>
@@ -168,7 +168,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
                 <ul className="space-y-1">
                   {p.proof.map((d) => (
                     <li key={d.id}>
-                      <a href={`/api/files/${d.fileId}`} target="_blank" rel="noopener" className="text-primary underline-offset-4 hover:underline">
+                      <a href={`/api/files/${d.fileId}`} target="_blank" rel="noopener" className="tap text-primary underline-offset-4 hover:underline">
                         {d.title}
                       </a>
                     </li>

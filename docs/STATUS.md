@@ -2,6 +2,11 @@
 
 ## Current phase: 3 (Short-Term). All four slices are built and checked, plus the income statement export (D-070). Now: the owner's requests of 2026-12-08 (D-068). Done: agreement files (D-072), late fees (D-073), unpaid short-term holds (D-074), co-tenant emails (D-075), staff emails (D-076), email setup and Outbox (D-077), Railway (D-078). Now: the guest booking redesign (D-085) is done, all 6 steps. Multiple roles per user is deferred.
 
+### Phones and tablets (2026-12-31, D-089)
+- `src/components/shell/bottom-bar.tsx` (shared), `staff-bottom-bar.tsx`, `src/components/stay/bottom-bar.tsx`, the portal's `nav.tsx`; card lists and touch sizes in `globals.css`.
+- Checked: all 79 pages at 390 and 820 wide (none scrolls sideways, no errors); pop-ups, forms, booking, dark mode, 320 wide and sideways screens by eye; new `tests/e2e/bottom-bar.spec.ts`. Not tried on a real iPhone, iPad or Android device.
+- The demo seed made the cabin bookable instantly, which no longer matches D-085; it now takes requests, so the guest and stay browser tests pass again.
+
 ### Truthful email messages and sending again (2026-12-31, D-088)
 - `src/lib/mail/index.ts` (`reallySent`, failed emails keep their text), Admin → Email → "Didn't go out", staff actions, migration `20261231120000_resend_failed_email`.
 - Checked: `tests/integration/email-failures.test.ts` (8), one more test in `booking-requests.test.ts`. The portal browser test was updated but not run.

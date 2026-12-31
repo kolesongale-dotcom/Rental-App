@@ -33,8 +33,8 @@ export default async function AgreementsAdminPage() {
         </Section>
         <Section title="By property" icon={Home} description="Pick a different agreement for a property, e.g. one in another state." flush>
           {s.properties.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[34rem]">
+            <div className="stack-box overflow-x-auto">
+              <table role="table" className="stack-table w-full">
                 <thead className="border-b">
                   <tr>
                     <th className={th}>Property</th>
@@ -42,17 +42,17 @@ export default async function AgreementsAdminPage() {
                     <th className={th}>Short-term agreement</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody role="rowgroup" className="@min-[56.5rem]/list:divide-y">
                   {s.properties.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-4 py-2.5 text-sm">
+                    <tr role="row" key={p.id}>
+                      <td role="cell" data-main className="px-4 py-2.5 text-sm">
                         {p.name}
                         <span className="block text-xs text-muted-foreground">{p.state}</span>
                       </td>
-                      <td className="px-4 py-2.5">
+                      <td role="cell" data-label="Long-term" className="px-4 py-2.5">
                         {p.hasLongTerm ? <PropertyChoice propertyId={p.id} propertyName={p.name} kind="long_term" value={p.ltAgreementId} templates={s.templates} /> : <span className="text-xs text-muted-foreground">No long-term units</span>}
                       </td>
-                      <td className="px-4 py-2.5">
+                      <td role="cell" data-label="Short-term" className="px-4 py-2.5">
                         {p.hasShortTerm ? <PropertyChoice propertyId={p.id} propertyName={p.name} kind="short_term" value={p.stAgreementId} templates={s.templates} /> : <span className="text-xs text-muted-foreground">No short-term units</span>}
                       </td>
                     </tr>

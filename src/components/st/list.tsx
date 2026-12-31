@@ -129,7 +129,7 @@ export function ListSection({
           {filtered ? ` of ${total} ${total === 1 ? noun.one : noun.many}` : ` ${noun.many}`}
         </span>
         {filtered && (
-          <Link href={base} className="font-medium text-foreground underline-offset-4 hover:underline">
+          <Link href={base} className="tap font-medium text-foreground underline-offset-4 hover:underline">
             Clear filters
           </Link>
         )}
@@ -163,11 +163,12 @@ const hiddenBelow: Record<Breakpoint, string> = { sm: "hidden @2xl:table-cell", 
 
 export type Column<T> = { id: string; header: ReactNode; cell: (row: T) => ReactNode; align?: "left" | "right"; hideBelow?: Breakpoint };
 
-export function DataTable<T>({ rows, columns, getKey, caption }: { rows: T[]; columns: Column<T>[]; getKey: (row: T) => string; caption?: string }) {
+/** `stack`: with three columns or more, a phone gives the first one a line of its own and puts the rest under it. */
+export function DataTable<T>({ rows, columns, getKey, caption, stack }: { rows: T[]; columns: Column<T>[]; getKey: (row: T) => string; caption?: string; stack?: boolean }) {
   const primary = columns[0]?.id;
   return (
     <div className="@container relative min-w-0 overflow-x-auto">
-      <table className="w-full border-collapse text-sm [&_tbody_tr:last-child>td]:border-b-0">
+      <table role="table" className={cn("w-full border-collapse text-sm [&_tbody_tr:last-child>td]:border-b-0", stack && "@max-xl:block @max-xl:[&_tbody]:block @max-xl:[&_thead]:hidden")}>
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>
@@ -178,11 +179,11 @@ export function DataTable<T>({ rows, columns, getKey, caption }: { rows: T[]; co
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r) => (
-            <tr key={getKey(r)} className="relative transition-colors hover:bg-muted/40">
+            <tr role="row" key={getKey(r)} className={cn("relative transition-colors hover:bg-muted/40", stack && "@max-xl:flex @max-xl:flex-wrap @max-xl:items-center @max-xl:justify-between @max-xl:border-b @max-xl:py-3 @max-xl:last:border-b-0")}>
               {columns.map((c) => (
-                <td key={c.id} className={cn("border-b px-4 py-3 align-middle", c.id === primary && "@max-2xl:w-full @max-2xl:max-w-0", c.align === "right" ? "text-right tabular-nums" : "text-left", c.hideBelow && hiddenBelow[c.hideBelow])}>
+                <td role="cell" key={c.id} className={cn("border-b px-4 py-3 align-middle", c.id === primary && "@max-2xl:w-full @max-2xl:max-w-0", stack && "@max-xl:border-b-0 @max-xl:py-0", stack && c.id === primary && "@max-xl:max-w-none @max-xl:basis-full @max-xl:pb-2", c.align === "right" ? "text-right tabular-nums" : "text-left", c.hideBelow && hiddenBelow[c.hideBelow])}>
                   {c.cell(r)}
                 </td>
               ))}

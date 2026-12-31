@@ -17,13 +17,13 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
-import { NAV, type ModuleKey } from "./nav-config";
+import { NAV, visibleSections, type ModuleKey } from "./nav-config";
 
 /**
  * Module chrome below the shared top bar. Long-Term and Admin use the
  * OpenKOS inset sidebar with UPPERCASE sections; Short-Term uses the
  * Openfront sidebar. The account menu lives in the top bar, so the
- * sidebars have no user footer.
+ * sidebars have no user footer. Below 1024px the sidebar gives way to the bottom bar (D-089).
  */
 export function ModuleShell({
   module,
@@ -38,16 +38,13 @@ export function ModuleShell({
 }) {
   const pathname = usePathname();
   const nav = NAV[module];
-  const perms = new Set(permissions);
   const inset = module !== "st";
-  const sections = nav.sections
-    .map((s) => ({ ...s, items: s.items.filter((i) => !i.permission || perms.has(i.permission)) }))
-    .filter((s) => s.items.length > 0);
+  const sections = visibleSections(module, new Set(permissions));
 
   const isActive = (href: string, exact?: boolean) => (exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
 
   return (
-    <SidebarProvider defaultOpen={defaultOpen} className={cn("min-h-[calc(100svh-3.5rem)]", module === "st" ? "theme-st" : "theme-lt")}>
+    <SidebarProvider defaultOpen={defaultOpen} className={cn("min-h-[calc(100svh-3.5rem-var(--bottombar-h))]", module === "st" ? "theme-st" : "theme-lt")}>
       <Sidebar
         variant={inset ? "inset" : "sidebar"}
         collapsible="icon"

@@ -19,24 +19,24 @@ export default async function StayHome({ searchParams }: { searchParams: Promise
       <p className="mt-1 text-[var(--stay-muted)]">Pick your dates to see what&apos;s free. Send a request and we&apos;ll reply within 72 hours.</p>
 
       {today && search && (
-        <form action="/stay" method="get" className="stay-card mt-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_7rem_7rem_auto] lg:items-end" aria-label="Search">
-          <label className="grid gap-1 text-sm font-semibold">
+        <form action="/stay" method="get" className="stay-card mt-5 grid grid-cols-2 gap-3 p-4 lg:grid-cols-[1fr_1fr_7rem_7rem_auto] lg:items-end" aria-label="Search">
+          <label className="grid min-w-0 gap-1 text-sm font-semibold">
             Check in
-            <input type="date" name="checkIn" min={today} defaultValue={search.checkIn} className="h-10 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
+            <input type="date" name="checkIn" min={today} defaultValue={search.checkIn} className="h-10 w-full min-w-0 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
+          <label className="grid min-w-0 gap-1 text-sm font-semibold">
             Check out
-            <input type="date" name="checkOut" min={addDays(today as ISODate, 1)} defaultValue={search.checkOut} className="h-10 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
+            <input type="date" name="checkOut" min={addDays(today as ISODate, 1)} defaultValue={search.checkOut} className="h-10 w-full min-w-0 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
+          <label className="grid min-w-0 gap-1 text-sm font-semibold">
             Adults
-            <input type="number" name="adults" min={1} max={30} defaultValue={search.adults} className="h-10 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
+            <input type="number" name="adults" min={1} max={30} defaultValue={search.adults} className="h-10 w-full min-w-0 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
           </label>
-          <label className="grid gap-1 text-sm font-semibold">
+          <label className="grid min-w-0 gap-1 text-sm font-semibold">
             Children
-            <input type="number" name="children" min={0} max={30} defaultValue={search.children} className="h-10 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
+            <input type="number" name="children" min={0} max={30} defaultValue={search.children} className="h-10 w-full min-w-0 rounded border border-[var(--stay-line-strong)] px-2 font-normal" />
           </label>
-          <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+          <div className="col-span-2 flex gap-2 lg:col-span-1">
             <button type="submit" className="stay-button flex-1 lg:flex-none">Search</button>
             {filtered && <Link href="/stay" className="stay-button stay-button-quiet">Clear</Link>}
           </div>

@@ -415,7 +415,7 @@ async function seedStays(companyId: string) {
     const listing = await db.listing.create({
       data: {
         companyId, propertyId: u.propertyId, unitId: u.id, title: u.name, slug: c.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""),
-        subtitle: c.subtitle, description: c.description, status: live ? "published" : "draft", publishedAt: live ? new Date() : null, bookingMode: "instant",
+        subtitle: c.subtitle, description: c.description, status: live ? "published" : "draft", publishedAt: live ? new Date() : null, bookingMode: "request",
         baseNightlyCents: c.nightly, securityDepositCents: 250_00, minStay: 1, advanceNoticeHours: 0, bookingWindowDays: 730, houseRules: rules, amenities: c.amenities,
         paymentLinkUrl: live ? "https://pay.example.com/rentals" : null, cancellationPolicyId: live ? policy.id : null, isSample: true,
       },

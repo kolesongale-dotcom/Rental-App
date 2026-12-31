@@ -60,7 +60,7 @@ export default async function PropertyOverviewPage({ params }: { params: Promise
             <header className="flex items-center justify-between border-b px-4 py-3">
               <h2 className="text-sm font-semibold">Units</h2>
               {can(ctx, "units.view") && (
-                <Link href={`/lt/properties/${p.id}/units`} className="text-xs text-muted-foreground hover:text-foreground">
+                <Link href={`/lt/properties/${p.id}/units`} className="tap text-xs text-muted-foreground hover:text-foreground">
                   View all
                 </Link>
               )}

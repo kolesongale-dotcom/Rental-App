@@ -15,7 +15,7 @@ export default async function NewRolePage() {
   if (!can(ctx, "roles.manage")) return <NoAccess />;
   return (
     <>
-      <ModuleHeader crumbs={[{ title: "Roles & Permissions", href: "/admin/roles" }, { title: "Create Role" }]} />
+      <ModuleHeader onPhone crumbs={[{ title: "Roles & Permissions", href: "/admin/roles" }, { title: "Create Role" }]} />
       <div className="workspace-enter flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
         <Heading title="Create Role" description="Define a new custom role and its permissions" />
         <RoleForm groups={PERMISSION_GROUPS} colors={ROLE_COLORS} templates={ROLE_TEMPLATES} grantable={[...ctx.permissions]} />

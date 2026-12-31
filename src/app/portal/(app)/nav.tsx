@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CreditCard, Ellipsis, FileText, House, Wrench } from "lucide-react";
+import { BottomBar } from "@/components/shell/bottom-bar";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
@@ -16,7 +18,7 @@ const ITEMS = [
 export function PortalNav({ unread = 0 }: { unread?: number }) {
   const path = usePathname();
   return (
-    <nav aria-label="Portal" className="mx-auto w-full max-w-5xl overflow-x-auto px-4">
+    <nav aria-label="Portal" className="mx-auto hidden w-full max-w-5xl overflow-x-auto px-4 lg:block">
       <ul className="-mb-px flex min-w-max gap-5">
         {ITEMS.map((i) => {
           const active = i.exact ? path === i.href : path === i.href || path.startsWith(`${i.href}/`);
@@ -43,5 +45,27 @@ export function PortalNav({ unread = 0 }: { unread?: number }) {
         })}
       </ul>
     </nav>
+  );
+}
+
+/** Phones and small tablets: the four everyday pages, and the rest behind More (D-089). */
+export function PortalBottomBar({ unread = 0 }: { unread?: number }) {
+  return (
+    <BottomBar
+      label="Portal"
+      tabs={[
+        { key: "home", label: "Home", icon: House, href: "/portal", exact: true },
+        { key: "billing", label: "Billing", icon: CreditCard, href: "/portal/billing" },
+        { key: "repairs", label: "Repairs", icon: Wrench, href: "/portal/maintenance" },
+        { key: "lease", label: "Lease", icon: FileText, href: "/portal/lease" },
+        {
+          key: "more",
+          label: "More",
+          icon: Ellipsis,
+          count: unread,
+          groups: [{ items: [{ title: "Documents", href: "/portal/documents" }, { title: "Notifications", href: "/portal/notifications", count: unread }] }],
+        },
+      ]}
+    />
   );
 }

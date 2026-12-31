@@ -117,7 +117,7 @@ export function LeasesTable({
     [
       { key: "reference", label: "Reference", sortable: true, className: "font-mono text-xs", render: (l) => l.reference },
       {
-        key: "_who",
+        key: "_who", main: true,
         label: "Tenant / Unit",
         render: (l) => (
           <div className="min-w-0">

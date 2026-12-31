@@ -38,7 +38,7 @@ export function LoginForm({ next, status }: { next: string; status?: string }) {
           <div className="grid gap-2">
             <div className="flex items-center">
               <Label htmlFor="password">Password</Label>
-              <TextLink href="/forgot-password" className="ml-auto text-sm">
+              <TextLink href="/forgot-password" className="tap ml-auto text-sm">
                 Forgot your password?
               </TextLink>
             </div>

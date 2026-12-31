@@ -80,6 +80,7 @@ export function ExpensesTable({ rows, info, params, filters, deps, emptyMessage 
     { key: "category", label: "Category", sortable: true, className: "text-muted-foreground", render: (e) => e.category.name },
     {
       key: "vendor",
+      main: true,
       label: "Paid to",
       sortable: true,
       render: (e) => (

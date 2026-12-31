@@ -50,7 +50,7 @@ test("guest books → trip page → message; staff reply, payment, cancel", asyn
   await guest.getByRole("button", { name: "Send request" }).click();
   await expect(guest).toHaveURL(/\/stay\/trips\/[\w-]+$/, { timeout: 20_000 });
   const tripUrl = guest.url();
-  await expect(guest.getByText("Request sent")).toBeVisible();
+  await expect(guest.getByText("Request sent", { exact: true })).toBeVisible();
   const code = (await guest.getByText(/^Confirmation R/).textContent())!.replace("Confirmation", "").trim();
   expect(code).toMatch(/^R[A-Z0-9]{7}$/);
 

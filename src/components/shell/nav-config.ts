@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = { title: string; href: string; icon: LucideIcon; permission?: string; exact?: boolean };
+export type NavItem = { title: string; href: string; icon: LucideIcon; /** For the narrow bottom bar. */ short?: string; permission?: string; exact?: boolean };
 export type NavSection = { title: string; items: NavItem[] };
 export type ModuleKey = "lt" | "st" | "admin";
 
@@ -83,7 +83,7 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
         title: "ADMINISTRATION",
         items: [
           { title: "Users", href: "/admin/users", icon: Users, permission: "users.view" },
-          { title: "Roles & Permissions", href: "/admin/roles", icon: ShieldCheck, permission: "roles.manage" },
+          { title: "Roles & Permissions", short: "Roles", href: "/admin/roles", icon: ShieldCheck, permission: "roles.manage" },
         ],
       },
       {
@@ -98,6 +98,13 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
     ],
   },
 };
+
+/** The sections of a module, with only the pages this person may open. */
+export function visibleSections(module: ModuleKey, permissions: ReadonlySet<string>): NavSection[] {
+  return NAV[module].sections
+    .map((s) => ({ ...s, items: s.items.filter((i) => !i.permission || permissions.has(i.permission)) }))
+    .filter((s) => s.items.length > 0);
+}
 
 /** A module is offered (launcher, top bar) only if the user may use it and can open at least one of its pages. */
 export function canOpenModule(permissions: ReadonlySet<string>, module: ModuleKey, usesModule: boolean): boolean {
