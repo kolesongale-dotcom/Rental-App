@@ -533,3 +533,5 @@ The listing form and rate plans confused the owner. The guest site should look l
 - The month calendar still scrolls sideways inside its box on phones and small tablets; it opens at today.
 
 **D-090 · A welcome page before signing in (owner, 2026-12-31).** Signed-out visitors to "/" choose Sign in as Staff or Sign in as Tenant, with a link to the guest booking site. Before, "/" went straight to the staff sign-in, which refuses tenants without saying why. The two sign-in pages also link to each other. Links to a staff page still go to the staff sign-in, then on to that page.
+
+**D-091 · Company name and contact details in Admin → Company (owner, 2027-01-01).** They could only be set when the app was first installed, so the live site had no phone or email to show. People with "Company settings" can now edit the name, legal name, booking site name, phone, email and mailing address. A blank phone or email is simply not shown.

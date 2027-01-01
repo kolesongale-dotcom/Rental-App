@@ -89,6 +89,7 @@ export const NAV: Record<ModuleKey, { title: string; sections: NavSection[] }> =
       {
         title: "SETTINGS",
         items: [
+          { title: "Company", href: "/admin/company", icon: Building2, permission: "settings.manage" },
           { title: "Agreements", href: "/admin/agreements", icon: FileSignature, permission: "settings.manage" },
           { title: "Email", href: "/admin/email", icon: Mail, permission: "settings.manage" },
           { title: "Payment page", href: "/admin/payment-page", icon: Wallet, permission: "settings.manage" },
